@@ -17,6 +17,14 @@ Desktop emulator for <a href="https://shop.pimoroni.com/">Pimoroni</a> devices. 
 
 > **Note:** This is an unofficial community project and is not affiliated with or endorsed by [Pimoroni](https://shop.pimoroni.com/).
 
+> **Note:** Apps run under **CPython** on your desktop, not MicroPython — the
+> emulator mocks the MicroPython-specific modules (`machine`, `picographics`,
+> etc.) but the interpreter underneath is regular Python. Most app code is
+> unaffected, but be aware of the [differences between MicroPython and
+> CPython](https://docs.micropython.org/en/latest/differences/index.html)
+> (int overflow/bignum behaviour, some stdlib gaps, etc.) if something
+> behaves subtly differently on real hardware.
+
 ## Screenshots
 
 ### Badges & displays
@@ -178,7 +186,7 @@ fine — userspace just can't read BUSY.
 ### Hard
 
 - **Memory constraints** - Basic heap tracking exists (`--memory-tracking`) via `tracemalloc` with CPython-to-MicroPython scaling, but it's approximate. True byte-accurate simulation would need a custom allocator.
-- **I2C/SPI peripherals** - Stubs return zeros. Full simulation would require modeling each breakout board's register map.
+- **I2C/SPI peripherals** - Stubs return zeros. Full simulation would require modeling each breakout board's register map. An alternative to simulating them is bridging to *real* hardware: [u2if](https://github.com/execuc/u2if) turns an RP2040 board into a USB adapter that mimics MicroPython's `machine` module (`Pin`, `I2C`, `SPI`, ...) from a desktop Python process, so a real breakout board plugged into a Pico could stand in for our `machine` mock. Not wired up yet — tracked as a future direction, not a current feature.
 
 ## Testing
 
