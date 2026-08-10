@@ -366,6 +366,143 @@ class _ROMFonts:
 rom_font = _ROMFonts()
 
 
+# Cache of parsed .af fonts keyed by resolved host path.
+_AF_CACHE: dict = {}
+
+
+class _AFFont:
+    """A parsed picovector vector font (.af).
+
+    Binary layout (big-endian), per vendor picovector/micropython/font.cpp:
+        'af!?' | u16 flags | u16 glyph_count | u16 path_count |
+        u16 point_count |
+        glyph_count × (u16 codepoint, s8 x, s8 y, u8 w, u8 h, u8 advance,
+                        u8 path_count) |
+        (per glyph, per path) point_count: u16 if flags&1 else u8 |
+        (per glyph, per path, per point) (s8 x, s8 y)
+    `x`/`y` glyph-space points are read as raw bytes but stored into an
+    `int8_t` field on real hardware, so they wrap to signed two's
+    complement — parse them as signed here too.
+    """
+
+    def __init__(self, glyphs):
+        self._glyphs = glyphs  # codepoint -> (advance, [[ (x,y), ... ], ...])
+
+    def _glyph(self, cp):
+        g = self._glyphs.get(cp)
+        if g is None:
+            sub = _UNICODE_TO_ASCII.get(cp)
+            if sub:
+                g = self._glyphs.get(ord(sub))
+        return g
+
+    @staticmethod
+    def try_load(local_path):
+        try:
+            with open(local_path, "rb") as f:
+                blob = f.read()
+        except OSError:
+            return None
+        if len(blob) < 12 or blob[:4] != b"af!?":
+            return None
+        try:
+            flags, glyph_count, _path_count, _point_count = _struct.unpack_from(">HHHH", blob, 4)
+            off = 12
+            recs = []
+            for _ in range(glyph_count):
+                cp, _x, _y, _w, _h, advance, path_count = _struct.unpack_from(">HbbBBBB", blob, off)
+                off += 8
+                recs.append([cp, advance, path_count, []])
+            for rec in recs:
+                for _ in range(rec[2]):
+                    if flags & 1:
+                        (n,) = _struct.unpack_from(">H", blob, off)
+                        off += 2
+                    else:
+                        (n,) = _struct.unpack_from(">B", blob, off)
+                        off += 1
+                    rec[3].append(n)
+            glyphs = {}
+            for cp, advance, _path_count, path_lens in recs:
+                paths = []
+                for n in path_lens:
+                    pts = []
+                    for _ in range(n):
+                        px, py = _struct.unpack_from(">bb", blob, off)
+                        off += 2
+                        pts.append((px, py))
+                    paths.append(pts)
+                glyphs[cp] = (advance, paths)
+        except _struct.error:
+            return None
+        return _AFFont(glyphs)
+
+    def measure(self, text, size):
+        s = size / 128.0
+        w = 0.0
+        for ch in text:
+            g = self._glyph(ord(ch))
+            if g:
+                w += g[0] * s
+        return (w, size)
+
+    def draw(self, fill_polygons, x, y, text, size):
+        """Render via `fill_polygons(subpaths)` (even-odd across all of a
+        glyph's paths at once, so letterforms with holes render correctly)."""
+        s = size / 128.0
+        cx, cy = x, y + size
+        for ch in text:
+            g = self._glyph(ord(ch))
+            if g:
+                advance, paths = g
+                subpaths = [
+                    [(cx + s * px, cy + s * py) for px, py in pts]
+                    for pts in paths
+                    if len(pts) >= 3
+                ]
+                if subpaths:
+                    fill_polygons(subpaths)
+                cx += advance * s
+            else:
+                cx += 32 * s
+
+
+class _VectorFont:
+    """Handle for a vector (`.af`) font, loaded via `font.load(path)`."""
+
+    def __init__(self, path):
+        self._path = path
+        self._resolved = False
+        self._af = None
+
+    def _af_font(self):
+        if self._resolved:
+            return self._af
+        self._resolved = True
+        from emulator.mocks import _translate_path
+        local = _translate_path(self._path)
+        if local in _AF_CACHE:
+            self._af = _AF_CACHE[local]
+        else:
+            self._af = _AFFont.try_load(local)
+            _AF_CACHE[local] = self._af
+        return self._af
+
+    @property
+    def height(self):
+        return 8
+
+
+class _FontLoader:
+    """Callable `font` — supports `font.load(path)`."""
+
+    def load(self, path):
+        return _VectorFont(path)
+
+
+font = _FontLoader()
+
+
 # ── Shapes ───────────────────────────────────────────────────────────
 class _Shape:
     """A geometric primitive. `screen.shape(s)` rasterizes it through
@@ -863,14 +1000,22 @@ class image:
         self._pg.line(int(x0), int(y0), int(x1), int(y1))
 
     def text(self, message, *args):
-        # text(s, vec2) or text(s, x, y) — `size` arg is for vector
-        # fonts; we just ignore it (pixel fonts only).
-        if len(args) == 1:  # vec2
+        # text(s, vec2, [size]) or text(s, x, y, [size]).
+        if args and hasattr(args[0], "x"):
             x, y = args[0].x, args[0].y
+            size = args[1] if len(args) > 1 else None
         else:
             x, y = args[0], args[1]
-        x, y = int(x), int(y)
+            size = args[2] if len(args) > 2 else None
         f = self._font
+        if isinstance(f, _VectorFont):
+            af = f._af_font()
+            if af:
+                if size is None:
+                    size = 16
+                af.draw(self._fill_polygons, float(x), float(y), str(message), float(size))
+            return
+        x, y = int(x), int(y)
         if isinstance(f, _PixelFont):
             ppf = f._ppf_font()
             if ppf:
@@ -893,6 +1038,12 @@ class image:
 
     def measure_text(self, message, size=None):
         f = self._font
+        if isinstance(f, _VectorFont):
+            af = f._af_font()
+            if af:
+                w, h = af.measure(str(message), float(size if size is not None else 16))
+                return (w, h)
+            return (0.0, float(size or 16))
         if isinstance(f, _PixelFont):
             ppf = f._ppf_font()
             if ppf:
@@ -920,20 +1071,33 @@ class image:
         self._fill_polygon(pts)
 
     def _fill_polygon(self, pts):
-        """Scanline-fill a polygon onto the underlying PG buffer."""
-        if len(pts) < 3:
+        """Scanline-fill a single polygon onto the underlying PG buffer."""
+        self._fill_polygons([pts])
+
+    def _fill_polygons(self, subpaths):
+        """Even-odd scanline-fill across multiple sub-paths at once, so
+        e.g. vector-font glyphs with holes (O, A, D, ...) render correctly."""
+        edges = []
+        all_y = []
+        for pts in subpaths:
+            n = len(pts)
+            if n < 3:
+                continue
+            for i in range(n):
+                x1, y1 = pts[i]
+                x2, y2 = pts[(i + 1) % n]
+                edges.append((x1, y1, x2, y2))
+                all_y.append(y1)
+                all_y.append(y2)
+        if not edges:
             return
         brush_fn = self._brush_at()
         buf = self._pg._buffer
-        int_pts = [(p[0], p[1]) for p in pts]
-        min_y = max(0, int(min(p[1] for p in int_pts)))
-        max_y = min(self.height - 1, int(max(p[1] for p in int_pts)))
-        n = len(int_pts)
+        min_y = max(0, int(min(all_y)))
+        max_y = min(self.height - 1, int(max(all_y)))
         for y in range(min_y, max_y + 1):
             xs = []
-            for i in range(n):
-                x1, y1 = int_pts[i]
-                x2, y2 = int_pts[(i + 1) % n]
+            for x1, y1, x2, y2 in edges:
                 if y1 == y2:
                     continue
                 if min(y1, y2) <= y < max(y1, y2):
@@ -1525,6 +1689,7 @@ def install_badgeware():
 
     builtins.pixel_font = pixel_font
     builtins.rom_font = rom_font
+    builtins.font = font
 
     builtins.run = run
     builtins.launch = launch
