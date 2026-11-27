@@ -1,12 +1,11 @@
 """Tests for Presto touch coordinates scaling."""
 
-import sys
 import pytest
+
 from emulator import _emulator_state
 from emulator.devices.presto import PrestoDevice
 from emulator.hardware.touch import TouchManager
 from emulator.mocks.presto import Presto
-from emulator.mocks.picographics import DISPLAY_PRESTO, DISPLAY_PRESTO_FULL_RES
 
 
 @pytest.fixture(autouse=True)
