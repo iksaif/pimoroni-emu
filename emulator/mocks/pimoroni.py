@@ -193,6 +193,13 @@ class Analog:
         self._value = max(0.0, min(1.0, value))
 
 
+# Common I2C pin sets (upstream pimoroni.py)
+BREAKOUT_GARDEN_I2C_PINS = {"sda": 4, "scl": 5}
+PICO_EXPLORER_I2C_PINS = {"sda": 20, "scl": 21}
+HEADER_I2C_PINS = {"sda": 20, "scl": 21}
+PICOVISION_I2C_PINS = {"sda": 6, "scl": 7}
+
+
 # RP2350 specific
 class PimoroniI2C:
     """Pimoroni's I2C wrapper with default pins."""
@@ -217,21 +224,43 @@ class PimoroniI2C:
         return self._i2c.writeto_mem(addr, memaddr, buf, addrsize=addrsize)
 
 
-# ShiftRegister for LED control
+# ShiftRegister (Inky Frame reads its buttons/wake flags through one)
 class ShiftRegister:
-    """Shift register for GPIO expansion."""
+    """8-bit parallel-in shift register, matching upstream ``pimoroni.ShiftRegister``.
 
-    def __init__(self, clk: int, data: int, latch: int, n_bits: int = 8):
-        self._clk = clk
-        self._data = data
-        self._latch = latch
-        self._n_bits = n_bits
-        self._value = 0
+    Iterating yields the 8 bits in shift order; ``sr[i]`` is the i-th bit and
+    ``read()`` packs them MSB-first. On Inky Frame, indices 7..3 are buttons
+    A..E, 2 is the RTC alarm, 1 the external trigger and 0 e-ink busy. The
+    emulator fills the button bits from the emulated buttons on pins 0-4.
+    """
 
-    def write(self, value: int):
-        """Write value to shift register."""
-        self._value = value & ((1 << self._n_bits) - 1)
+    _BUTTON_PINS = (0, 1, 2, 3, 4)  # A..E -> shift indices 7..3
+
+    def __init__(self, clk: int, lat: int, dat: int):
+        self.clk = clk
+        self.lat = lat
+        self.dat = dat
+
+    def _bits(self):
+        bits = [0] * 8
+        buttons = get_state().get("buttons", {})
+        for n, pin in enumerate(self._BUTTON_PINS):
+            btn = buttons.get(pin)
+            if btn is not None and getattr(btn, "_pressed", False):
+                bits[7 - n] = 1
+        return bits
+
+    def __iter__(self):
+        return iter(self._bits())
+
+    def __getitem__(self, k):
+        return self._bits()[k]
 
     def read(self) -> int:
-        """Read current value."""
-        return self._value
+        out = 0
+        for bit in self:
+            out = (out << 1) | bit
+        return out
+
+    def is_set(self, mask: int) -> bool:
+        return self.read() & mask == mask

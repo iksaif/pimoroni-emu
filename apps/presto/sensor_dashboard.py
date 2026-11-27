@@ -40,10 +40,10 @@ from lsm6ds3 import LSM6DS3
 
 imu = LSM6DS3(i2c)
 
-import breakout_scd41
+from breakout_scd41 import BreakoutSCD41
 
-breakout_scd41.init(i2c)
-breakout_scd41.start()
+scd41 = BreakoutSCD41(i2c)
+scd41.start()
 
 from breakout_sgp30 import BreakoutSGP30
 
@@ -162,8 +162,8 @@ while True:
 
     # SCD41
     y = draw_header(COL1, y, half_w, "SCD41 CO2")
-    if breakout_scd41.ready():
-        co2, st, sh = breakout_scd41.measure()
+    if scd41.ready():
+        co2, st, sh = scd41.measure()
         co2_color = GREEN if co2 < 800 else YELLOW if co2 < 1200 else RED
         y = draw_row(COL1, y, half_w, "CO2", f"{co2}ppm", co2_color, 0)
     else:

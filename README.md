@@ -172,7 +172,7 @@ fine — userspace just can't read BUSY.
 | `machine` | Partial | Pin, PWM, I2C, SPI stubs |
 | `presto` | Good | Presto class, touch |
 | `badger2040` | Good | Badger2040 class |
-| `badgeware` | Partial | Drawing API for Blinky |
+| `badgeware` | Good | Badgeware v3 / PicoVector 3.1 (Tufty, Badger, Blinky 2350): shapes, strokes, brushes, fonts, text layout, sprites. Pixel filters (blur brush, dither, bloom...) are accepted but not rendered |
 | `inky` | Good | Inky, InkyImpression, auto-detect |
 | `inky_frame` | Good | InkyFrame class |
 | `network` / `socket` | Good | WiFi connect, sockets pass through to host |

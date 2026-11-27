@@ -29,3 +29,8 @@
 	path = vendor/badger2350
 	url = https://github.com/pimoroni/badger2350.git
 	ignore = untracked
+[submodule "vendor/picovector-micropython"]
+	path = vendor/picovector-micropython
+	url = https://github.com/pimoroni/picovector-micropython
+	branch = v3.1.0
+	ignore = untracked

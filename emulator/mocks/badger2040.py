@@ -122,7 +122,13 @@ class Badger2040:
     def set_font(self, font: str):
         """Set text font."""
         self._font = font
-        self.display.set_font(font)
+        try:
+            self.display.set_font(font)
+        except ValueError:
+            # Legacy Badger 2040 apps use the Hershey fonts ("sans",
+            # "serif", ...), which released Badger 2040 firmware includes
+            # but current picographics rejects; fall back to bitmap8.
+            self.display.set_font("bitmap8")
 
     def clear(self):
         """Clear display with current pen."""

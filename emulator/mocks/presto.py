@@ -19,6 +19,11 @@ NUM_LEDS = 7
 # Touch namedtuple for touch properties
 Touch = namedtuple("touch", ("x", "y", "touched"))
 
+# Display rotation (presto v2.0.0). The ST7701 scans out line by line so only
+# a 180 degree flip is supported upstream.
+ROTATE_0 = 0
+ROTATE_180 = 180
+
 
 class Presto:
     """Presto device controller."""
@@ -33,13 +38,20 @@ class Presto:
         ambient_light: bool = False,
         direct_to_fb: bool = False,
         layers: int = None,
+        rotate: int = ROTATE_0,
     ):
+        if rotate not in (ROTATE_0, ROTATE_180):
+            raise ValueError("Presto: rotate must be ROTATE_0 or ROTATE_180.")
         self._full_res = full_res
+        # The emulator always shows the logical (app-oriented) image, as if
+        # the device were physically turned around, so ROTATE_180 does not
+        # flip the window and touch stays in the same logical coordinates.
+        self._rotate = rotate
         self._ambient_light = ambient_light
         self._connected = False
 
         # Touch controller
-        self.touch = FT6236(full_res=full_res)
+        self.touch = FT6236(full_res=full_res, rotate=rotate)
 
         # LED strip data
         self._leds = [(0, 0, 0)] * NUM_LEDS
@@ -57,7 +69,7 @@ class Presto:
 
         # Register with emulator
         get_state()["presto"] = self
-        trace_log("Presto", f"Initialized, full_res={full_res}")
+        trace_log("Presto", f"Initialized, full_res={full_res}, rotate={rotate}")
 
     @property
     def presto(self):

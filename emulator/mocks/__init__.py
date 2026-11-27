@@ -133,10 +133,11 @@ def _translate_path(path: str) -> str:
                 candidates.append(Path(_user_apps_root).parent / "assets" / sub)
             for v in vendor_roots:
                 candidates.append(v / "firmware" / "assets" / sub)
-        elif suffix.startswith("rom/fonts/"):
-            sub = suffix[len("rom/fonts/"):]
+        elif suffix.startswith("rom/"):
+            # /rom/fonts, /rom/fonts/<name>.ppf, ... → vendor romfs tree
+            sub = suffix[len("rom/"):]
             for v in vendor_roots:
-                candidates.append(v / "romfs" / "fonts" / sub)
+                candidates.append(v / "romfs" / sub)
         for c in candidates:
             if c.exists():
                 return str(c)
@@ -424,6 +425,24 @@ def install_mocks(device_name=None):
     sys.modules["ujson"] = _json
     from emulator.mocks import binascii as mock_binascii
     sys.modules["binascii"] = mock_binascii
+    import hashlib as _hashlib
+    import random as _random
+    import select as _select
+    import struct as _struct
+    import urllib as _urllib
+    sys.modules["urandom"] = _random
+    sys.modules["ustruct"] = _struct
+    sys.modules["uhashlib"] = _hashlib
+    sys.modules["ubinascii"] = mock_binascii
+    sys.modules["uselect"] = _select
+    # micropython-lib's `from urllib import urequest`
+    from emulator.mocks import urequest as mock_urequest
+    sys.modules["urllib.urequest"] = mock_urequest
+    _urllib.urequest = mock_urequest
+    from emulator.mocks import pcf85063a as mock_pcf85063a
+    from emulator.mocks import pimoroni_i2c as mock_pimoroni_i2c
+    sys.modules["pimoroni_i2c"] = mock_pimoroni_i2c
+    sys.modules["pcf85063a"] = mock_pcf85063a
 
     # Patch os.uname() to report as MicroPython on RP2
     _patch_os_uname()
@@ -452,8 +471,9 @@ def install_mocks(device_name=None):
         # vendor/<board>/firmware/apps/ trees run unmodified in the
         # emulator. The picographics mock is still installed above for
         # legacy apps in apps/tufty/.
-        from emulator.mocks import _msc, badgeware_tufty, easing, wifi
+        from emulator.mocks import _msc, badgeware_tufty, easing, powman, wifi
         sys.modules["badgeware"] = badgeware_tufty
+        sys.modules["powman"] = powman
         sys.modules["wifi"] = wifi
         sys.modules["_msc"] = _msc
         sys.modules["easing"] = easing
@@ -539,6 +559,7 @@ def install_inky_mocks():
         "inky.inky_ssd1683": ("InkyWHAT_SSD1683", inky.InkyWHAT_SSD1683),
         "inky.inky_jd79661": ("InkyJD79661", inky.InkyJD79661),
         "inky.inky_jd79668": ("InkyJD79668", inky.InkyJD79668),
+        "inky.inky_ssd2683": ("InkySSD2683", inky.InkySSD2683),
     }
     for mod_name, (cls_name, cls) in _alias_modules.items():
         mod = types.ModuleType(mod_name)

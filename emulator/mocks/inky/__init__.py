@@ -6,8 +6,9 @@ Inky Impression and other Raspberry Pi-based e-ink displays.
 Mock class mapping to upstream drivers:
   InkyPHAT, InkyPHAT_SSD1608    → Inky base (B/W + accent, 212x104 / 250x122)
   InkyWHAT, InkyWHAT_SSD1683    → Inky base (B/W + accent, 400x300)
-  InkyJD79661                    → Inky base (4-color, 250x122)
-  InkyJD79668                    → Inky base (4-color, 400x300)
+  InkyJD79661                    → InkyFourColour (B/W/Y/R, 250x122)
+  InkyJD79668                    → InkyFourColour (B/W/Y/R, 400x300)
+  InkySSD2683                    → InkyFourColour (B/W/Y/R, 400x300)
   InkyUC8159                     → InkyUC8159 (ACeP 7-color, 600x448 / 640x400)
   InkyAC073TC1A                  → InkyAC073TC1A (7-color, 800x480)
   InkyE673                       → InkySpectra6 (Spectra 6-color, 800x480)
@@ -18,7 +19,10 @@ Mock class mapping to upstream drivers:
 from emulator.mocks.inky.inky import Inky, InkyMock
 from emulator.mocks.inky.inky_ac073tc1a import InkyAC073TC1A
 from emulator.mocks.inky.inky_spectra6 import InkySpectra6
+from emulator.mocks.inky.inky_ssd2683 import InkyFourColour, InkySSD2683
 from emulator.mocks.inky.inky_uc8159 import InkyUC8159
+
+__version__ = "2.7.0"  # upstream inky release these mocks track
 
 # Color constants
 WHITE = 0
@@ -67,13 +71,13 @@ class InkyWHAT_SSD1683(Inky):
     HEIGHT = 300
 
 
-class InkyJD79661(Inky):
+class InkyJD79661(InkyFourColour):
     """Inky pHAT JD79661 (250x122, 4-color)."""
     WIDTH = 250
     HEIGHT = 122
 
 
-class InkyJD79668(Inky):
+class InkyJD79668(InkyFourColour):
     """Inky wHAT JD79668 (400x300, 4-color)."""
     WIDTH = 400
     HEIGHT = 300
@@ -112,6 +116,8 @@ __all__ = [
     "InkyWHAT_SSD1683",
     "InkyJD79661",
     "InkyJD79668",
+    "InkyFourColour",
+    "InkySSD2683",
     "InkyE673",
     "InkyE640",
     "InkyEL133UF1",

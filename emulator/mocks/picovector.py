@@ -23,6 +23,16 @@ except ImportError:
 ANTIALIAS_NONE = 0
 ANTIALIAS_FAST = 1  # 4x
 ANTIALIAS_BEST = 2  # 16x
+ANTIALIAS_X4 = 1
+ANTIALIAS_X16 = 2
+
+# Text alignment (bit flags, horizontal | vertical)
+HALIGN_LEFT = 0
+HALIGN_CENTER = 1
+HALIGN_RIGHT = 2
+VALIGN_TOP = 8
+VALIGN_MIDDLE = 16
+VALIGN_BOTTOM = 32
 
 
 class Transform:
@@ -717,9 +727,10 @@ class PicoVector:
                 caret.translate(caret_x, caret_y)
 
                 # Alignment offset (in glyph coordinate space)
-                if self._font_align == 1:  # center
+                halign = self._font_align & 0x07  # VALIGN_* bits not rendered
+                if halign == HALIGN_CENTER:
                     caret.translate((max_line_w - line_width) / 2, 0)
-                elif self._font_align == 2:  # right
+                elif halign == HALIGN_RIGHT:
                     caret.translate(max_line_w - line_width, 0)
 
                 # Compose with the global set_transform

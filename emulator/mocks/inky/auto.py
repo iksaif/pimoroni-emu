@@ -16,7 +16,7 @@ from emulator.mocks.inky.inky_uc8159 import InkyUC8159
 DISPLAY_TYPES = [
     "what", "phat", "phatssd1608", "impressions", "7colour",
     "whatssd1683", "impressions73", "spectra13", "spectra73",
-    "spectra40", "phatjd79661", "whatjd79668",
+    "spectra40", "phatjd79661", "whatjd79668", "whatssd2683",
 ]
 DISPLAY_COLORS = ["red", "black", "yellow", "red/yellow"]
 

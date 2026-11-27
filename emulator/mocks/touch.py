@@ -48,10 +48,21 @@ class FT6236:
     STATE_CONTACT = 0b10
     STATE_NONE = 0b11
 
-    def __init__(self, full_res: bool = False, enable_interrupt: bool = False):
+    # Upstream backs off after transient I2C errors; kept for API parity.
+    I2C_MAX_ERRORS = 10
+    I2C_BACKOFF_POLLS = 20
+
+    def __init__(self, full_res: bool = False, enable_interrupt: bool = False, rotate: int = 0):
         self.debug = False
         self._scale = 1 if full_res else 2
         self._irq = enable_interrupt
+        # Upstream flips raw panel coordinates to follow a 180 degree display
+        # rotation. The emulator's touch input is already in logical (screen)
+        # coordinates, so no flip is applied here.
+        self._rotate = rotate
+        self._max = (480 // self._scale) - 1
+        self._i2c_errors = 0
+        self._i2c_skip = 0
 
         # Primary touch point
         self.x = 240 if full_res else 120

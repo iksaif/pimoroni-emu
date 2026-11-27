@@ -50,3 +50,30 @@ def free_size():
     if not available():
         return 0
     return max(0, PSRAM_SIZE - _psram_used)
+
+
+class _RamFS:
+    """Host temp directory standing in for Presto's PSRAM-backed LittleFS."""
+
+    def __init__(self, size: int):
+        import tempfile
+        self.size = size
+        self._path = tempfile.mkdtemp(prefix="pimoroni-emu-ramfs-")
+
+
+_ramfs_mounts = {}
+
+
+def mkramfs(size=1024 * 64, mount_point="/ramfs", debug=False):
+    """Create and mount a RAM filesystem (Presto ``psram.mkramfs``).
+
+    Contents are kept in a host temp directory for the emulator session, so
+    like the real RAM disk they survive soft resets but not a new run.
+    """
+    from emulator.mocks import uos
+    fs = _ramfs_mounts.get(mount_point)
+    if fs is None:
+        fs = _ramfs_mounts[mount_point] = _RamFS(size)
+    uos.mount(fs, mount_point)
+    if debug or get_state().get("trace"):
+        print(f"[PSRAM] mkramfs {size} bytes at {mount_point} -> {fs._path}")

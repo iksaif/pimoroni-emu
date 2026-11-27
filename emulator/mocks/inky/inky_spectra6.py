@@ -5,6 +5,7 @@ Spectra 6 panels have 6 colors with a different index mapping from AC073TC1A/UC8
 Note: index 4 is unused (skipped in the hardware remap).
 """
 
+import operator
 from typing import Any, List, Tuple
 
 from emulator.mocks.inky.inky import Inky
@@ -41,6 +42,12 @@ class InkySpectra6(Inky):
     GREEN = GREEN
     CLEAN = CLEAN
 
+    # Refresh speeds (inky >= 2.6.0), set via the PLL frame rate upstream.
+    # The emulator renders every speed identically.
+    NORMAL = 0x08  # dynamic frame rate
+    MEDIUM = 0x04  # fixed 75Hz
+    FAST = 0x07    # fixed 120Hz
+
     # Default to 7.3" E673 resolution
     WIDTH = 800
     HEIGHT = 480
@@ -57,6 +64,7 @@ class InkySpectra6(Inky):
         spi_bus: Any = None,
         i2c_bus: Any = None,
         gpio: Any = None,
+        speed: int = NORMAL,
     ):
         """Initialize Spectra 6-color display.
 
@@ -68,7 +76,15 @@ class InkySpectra6(Inky):
             busy_pin: Busy pin
             h_flip: Horizontal flip
             v_flip: Vertical flip
+            speed: Refresh speed, one of NORMAL, MEDIUM or FAST
         """
+        if speed not in (self.NORMAL, self.MEDIUM, self.FAST):
+            raise ValueError(f"Speed {speed} is not supported!")
+        self.speed = speed
+        # Partial refresh window (inky >= 2.7.0), None = full refresh
+        self.region = None
+        self._shown = None
+
         if resolution:
             self.WIDTH, self.HEIGHT = resolution
 
@@ -85,6 +101,42 @@ class InkySpectra6(Inky):
             i2c_bus=i2c_bus,
             gpio=gpio,
         )
+
+    def set_border(self, colour: int):
+        """Set the border colour (one of the six Spectra colours)."""
+        if colour in (BLACK, WHITE, GREEN, BLUE, RED, YELLOW):
+            self._border = colour
+            self.border_colour = colour
+
+    def set_region(self, x: int, y: int, w: int, h: int):
+        """Limit the next show() calls to a partial refresh of this region."""
+        x, y, w, h = (operator.index(v) for v in (x, y, w, h))
+        if w < 1 or h < 1 or x < 0 or y < 0 or x + w > self.width or y + h > self.height:
+            raise ValueError(
+                f"Region {x},{y} {w}x{h} must be inside the {self.width}x{self.height} display!"
+            )
+        self.region = (x, y, w, h)
+
+    def reset_region(self):
+        """Clear the partial refresh region."""
+        self.region = None
+
+    def show(self, busy_wait: bool = True):
+        """Show the buffer, or only the set_region() window on a partial refresh."""
+        if self.region is None or self._shown is None:
+            self._shown = [row[:] for row in self._buffer]
+            super().show(busy_wait)
+            return
+
+        x, y, w, h = self.region
+        for py in range(y, y + h):
+            self._shown[py][x:x + w] = self._buffer[py][x:x + w]
+        full = self._buffer
+        self._buffer = self._shown
+        try:
+            super().show(busy_wait)
+        finally:
+            self._buffer = full
 
     def _get_palette(self) -> List[Tuple[int, int, int]]:
         """Get the 6-color Spectra palette.

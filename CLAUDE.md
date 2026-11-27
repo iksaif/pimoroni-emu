@@ -41,12 +41,18 @@ emulator supports both, transparently for the same `--device` flag:
   Tufty 2040, Presto, Inky Frame, and pre-badgeware Blinky apps.
   `display.set_pen(p)`, `display.text(s, x, y, scale=N)`,
   `display.measure_text(s)` → int. Lives in `emulator/mocks/picographics.py`.
-- **Badgeware** (globals `screen`, `display`, `badge`, `color`, `shape`,
-  `image`, `vec2`, `rect`, `mat3`, `rom_font`, `pixel_font`, `BUTTON_*`):
-  used by the **2350-family** badges — Tufty 2350, Badger 2350, Blinky 2350.
-  `screen.pen = p`, `screen.text(s, x, y)`, `screen.measure_text(s)` →
-  `(w, h)`. Lives in `emulator/mocks/badgeware_tufty.py` (despite the name,
-  it's device-agnostic — reads dimensions from `state["device"]`).
+- **Badgeware** (globals `screen`, `display`, `badge`, `color`, `brush`,
+  `shape`, `image`, `vec2`, `rect`, `mat3`, `font`, `tween`, `text`,
+  `BUTTON_*`): used by the **2350-family** badges — Tufty 2350, Badger 2350,
+  Blinky 2350. Targets badgeware v3 / PicoVector 3.1: `screen.pen = p`,
+  `screen.text(s, x, y)` or `screen.text(s, rect, align=...)`,
+  `screen.measure_text(s)` → `(w, h)`, fonts via `font.<name>` /
+  `font.load(...)`. Rendering (fonts, shapes, `image`, display/badge) lives
+  in `emulator/mocks/badgeware_tufty.py` (despite the name, it's
+  device-agnostic — reads dimensions from `state["device"]`); value types
+  (`vec2`, `rect`, `mat3`, `color`, `brush`, `tween`, `algorithm`) live in
+  `emulator/mocks/badgeware_pv.py`. v2-era names (`rom_font`,
+  `pixel_font.load`, `SpriteSheet`, `scroll_text`) are kept as aliases.
 
 When `--device tufty` (or `badger`/`blinky`) is passed, the emulator
 installs **both** picographics and badgeware mocks so legacy `apps/tufty/`
@@ -97,6 +103,12 @@ The `vendor/` directory contains git submodules of the real Pimoroni firmware re
    - PicoGraphics: `vendor/pimoroni-pico/micropython/modules/picographics/`
    - Presto: `vendor/presto/modules/`
    - Badger 2040 (legacy): `vendor/badger2040/badger_os/`
+   - PicoVector 3 (badgeware drawing API — `image`, `shape`, `brush`,
+     `color`, fonts): `vendor/picovector-micropython/api/*.py` (readable
+     Python stubs of the whole API), `native/*.cpp` for text/blit/font
+     behaviour, and the `picovector/` core submodule. Track the
+     `PIMORONI_PICOVECTOR_VERSION` pinned in `vendor/*2350/ci/micropython.sh`
+     (`git submodule set-branch -b <version> vendor/picovector-micropython`)
    - Badgeware (Tufty 2350): `vendor/tufty2350/modules/common/badgeware/`
    - Badgeware (Badger 2350): `vendor/badger2350/modules/common/badgeware/`
    - Badgeware (Blinky 2350): `vendor/blinky2350/modules/`

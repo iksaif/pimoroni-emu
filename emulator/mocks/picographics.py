@@ -6,6 +6,7 @@ This is the core display API used by all Pimoroni devices.
 from typing import List, Optional, Tuple
 
 from emulator import get_display, get_state
+from emulator.mocks.base import trace_log
 from emulator.mocks.fonts import BitmapFont, get_font
 
 # Display types
@@ -38,6 +39,17 @@ DISPLAY_INKY_FRAME_7 = 25
 DISPLAY_INKY_FRAME_4 = 26
 DISPLAY_INKY_FRAME_5 = 27
 DISPLAY_PRESTO_FULL_RES = 28
+# Constants exported by upstream picographics that the emulator previously lacked
+DISPLAY_TUFTY_2040 = 29
+DISPLAY_LCD_160X80 = 30
+DISPLAY_I2C_OLED_128X128 = 31
+DISPLAY_GFX_PACK = 32
+DISPLAY_INTERSTATE75_96X32 = 33
+DISPLAY_INTERSTATE75_96X48 = 34
+DISPLAY_UNICORN_PACK = 35
+DISPLAY_SCROLL_PACK = 36
+DISPLAY_EXPLORER = 37
+DISPLAY_INKY_FRAME_SPECTRA_7 = 38
 DISPLAY_GENERIC = 100  # Generic display with custom width/height
 
 # Pen types (color modes)
@@ -62,7 +74,40 @@ _DISPLAY_SIZES = {
     DISPLAY_INKY_FRAME_7: (800, 480),   # 7.3" Spectra 6
     DISPLAY_INKY_FRAME_5: (600, 448),   # 5.8" ACeP 7-color
     DISPLAY_INKY_FRAME_4: (640, 400),   # 4.0" ACeP 7-color
+    DISPLAY_INKY_FRAME: (600, 448),     # 5.7" ACeP 7-color
+    DISPLAY_INKY_FRAME_SPECTRA_7: (800, 480),  # 7.3" Spectra 6
+    # Other upstream boards (sizes from the picographics README)
+    DISPLAY_TUFTY_2040: (320, 240),
+    DISPLAY_PICO_EXPLORER: (240, 240),
+    DISPLAY_PICO_W_EXPLORER: (320, 240),
+    DISPLAY_EXPLORER: (320, 240),
+    DISPLAY_ENVIRO_PLUS: (240, 240),
+    DISPLAY_ROUND_LCD_240X240: (240, 240),
+    DISPLAY_LCD_160X80: (160, 80),
+    DISPLAY_I2C_OLED_128X128: (128, 128),
+    DISPLAY_INKY_PACK: (296, 128),
+    DISPLAY_GFX_PACK: (128, 64),
+    DISPLAY_GALACTIC_UNICORN: (53, 11),
+    DISPLAY_COSMIC_UNICORN: (32, 32),
+    DISPLAY_STELLAR_UNICORN: (16, 16),
+    DISPLAY_UNICORN_PACK: (16, 7),
+    DISPLAY_SCROLL_PACK: (17, 7),
+    DISPLAY_INTERSTATE75_32X32: (32, 32),
+    DISPLAY_INTERSTATE75_64X32: (64, 32),
+    DISPLAY_INTERSTATE75_96X32: (96, 32),
+    DISPLAY_INTERSTATE75_96X48: (96, 48),
+    DISPLAY_INTERSTATE75_128X32: (128, 32),
+    DISPLAY_INTERSTATE75_64X64: (64, 64),
+    DISPLAY_INTERSTATE75_128X64: (128, 64),
+    DISPLAY_INTERSTATE75_128X128: (128, 128),
+    DISPLAY_INTERSTATE75_192X64: (192, 64),
+    DISPLAY_INTERSTATE75_256X64: (256, 64),
 }
+
+# Bitmap fonts built into upstream firmware. The Hershey vector fonts
+# ("sans", "serif", ...) were dropped from MicroPython builds upstream, and
+# set_font() now raises ValueError for any other name.
+_BITMAP_FONTS = ("bitmap6", "bitmap8", "bitmap14_outline")
 
 
 class PicoGraphics:
@@ -144,8 +189,21 @@ class PicoGraphics:
 
     # Pen management
     def set_pen(self, pen: int):
-        """Set current drawing pen (color index or RGB value)."""
+        """Set current drawing pen (color index or RGB value).
+
+        Pens are RGB values in the emulator. Once set_palette() has been
+        called on a PEN_P4/PEN_P8 display, small integers are treated as
+        palette indices instead.
+        """
+        palette = getattr(self, "_palette", None)
+        if palette and self._pen_type in (PEN_P4, PEN_P8) and 0 <= pen < len(palette):
+            r, g, b = palette[pen]
+            pen = (r << 16) | (g << 8) | b
         self._current_pen = pen
+
+    def set_palette(self, palette):
+        """Load a list of (r, g, b) tuples as the palette (PEN_P4/PEN_P8)."""
+        self._palette = [tuple(int(c) for c in rgb[:3]) for rgb in palette]
 
     def create_pen(self, r: int, g: int, b: int) -> int:
         """Create a pen from RGB values (0-255)."""
@@ -158,7 +216,11 @@ class PicoGraphics:
         return self.create_pen(int(r * 255), int(g * 255), int(b * 255))
 
     def set_thickness(self, thickness: int):
-        """Set line thickness."""
+        """Set line thickness.
+
+        Upstream documents this as a no-op for text now that the Hershey
+        fonts are gone; it is still accepted and used for line() here.
+        """
         self._thickness = max(1, thickness)
 
     # Clipping
@@ -282,8 +344,19 @@ class PicoGraphics:
                     self.pixel(x, y)
 
     # Text rendering
-    def set_font(self, font: str):
-        """Set current font."""
+    def set_font(self, font):
+        """Set current font.
+
+        Accepts one of the built-in bitmap font names, or a bytes-like
+        bitmap font blob (which the emulator renders with bitmap8).
+        """
+        if not isinstance(font, str):
+            trace_log("PicoGraphics", "set_font(<buffer>) - rendering with bitmap8")
+            self._font_name = "bitmap8"
+            self._font = get_font("bitmap8")
+            return
+        if font not in _BITMAP_FONTS:
+            raise ValueError("unknown font. Expected bitmap6, bitmap8 or bitmap14_outline")
         self._font_name = font
         self._font = get_font(font)
         if self._font is None:
@@ -350,8 +423,10 @@ class PicoGraphics:
                             py = y + row * scale + sy
                             self.pixel(px, py)
 
-    def character(self, char: int, x: int, y: int, scale: float = 1.0):
-        """Draw a single character by ASCII code."""
+    def character(self, char: int, x: int, y: int, scale: float = None):
+        """Draw a single character by ASCII code (scale defaults to 2, may be a float)."""
+        if scale is None:
+            scale = 2
         if not self._font:
             return
 
@@ -413,9 +488,40 @@ class PicoGraphics:
         pass
 
     def update_pen(self, pen: int, r: int, g: int, b: int):
-        """Update a pen's color."""
-        # Pens are stored as RGB values directly
-        pass
+        """Update a pen's color (only meaningful after set_palette())."""
+        palette = getattr(self, "_palette", None)
+        if palette and 0 <= pen < len(palette):
+            palette[pen] = (r, g, b)
+
+    # Upstream API stubs: display-driver knobs with no emulator effect
+    def get_clip(self) -> Tuple[int, int, int, int]:
+        """Return the clip rectangle as (x, y, w, h)."""
+        x0, y0, x1, y1 = self._clip
+        return (x0, y0, x1 - x0, y1 - y0)
+
+    def set_spritesheet(self, buffer):
+        """Set a raw 128x128 spritesheet buffer (stored, not decoded: sprite() draws nothing)."""
+        self._spritesheet_raw = buffer
+        self._spritesheet = None
+
+    def is_busy(self) -> bool:
+        return False
+
+    def set_blocking(self, blocking: bool):
+        self._blocking = blocking
+
+    def set_update_speed(self, speed: int):
+        self._update_speed = speed
+
+    def set_framebuffer(self, buffer):
+        trace_log("PicoGraphics", "set_framebuffer() ignored")
+
+    def set_scanline_callback(self, callback):
+        self._scanline_callback = callback
+
+    def get_buffer_size(self) -> int:
+        bpp = {PEN_1BIT: 1, PEN_P4: 4, PEN_P8: 8, PEN_RGB332: 8, PEN_RGB565: 16, PEN_RGB888: 24}
+        return (self._width * self._height * bpp.get(self._pen_type, 16) + 7) // 8
 
     # Sprite support
     def load_spritesheet(self, filename: str):

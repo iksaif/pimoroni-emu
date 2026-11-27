@@ -22,6 +22,56 @@ ORANGE = 5
 CLEAN = 6
 
 
+# Upstream EEPROM display_variant ids, keyed by mock class name. Values are
+# the indices defined by inky.eeprom upstream.
+_EEPROM_VARIANTS = {
+    "InkyPHAT": {"black": 4, "red": 1, "yellow": 5},
+    "InkyWHAT": {"black": 3, "red": 6, "yellow": 2},
+    "InkyPHAT_SSD1608": {"black": 10, "red": 11, "yellow": 12},
+    "InkyWHAT_SSD1683": {"black": 17, "red": 18, "yellow": 19},
+    "InkyAC073TC1A": 20,
+    "InkyEL133UF1": 21,
+    "InkyE673": 22,
+    "InkySpectra6": 22,
+    "InkyJD79661": 23,
+    "InkyJD79668": 24,
+    "InkyE640": 25,
+    "InkySSD2683": 28,
+}
+_EEPROM_COLORS = [None, "black", "red", "yellow", None, "7colour", "spectra6", "red/yellow"]
+
+
+class EmulatedEEPROM:
+    """Stand-in for upstream ``inky.eeprom.EPDType`` describing the emulated HAT."""
+
+    def __init__(self, width: int, height: int, color: str, display_variant: int, pcb_variant: int = 12):
+        self.width = width
+        self.height = height
+        self.color = _EEPROM_COLORS.index(color) if color in _EEPROM_COLORS else 0
+        self.pcb_variant = pcb_variant
+        self.display_variant = display_variant
+        self.eeprom_write_time = "emulated"
+
+    def get_color(self):
+        return _EEPROM_COLORS[self.color]
+
+    def get_variant(self):
+        return f"Emulated display variant {self.display_variant}"
+
+    @classmethod
+    def for_display(cls, display: "Inky") -> "EmulatedEEPROM":
+        name = type(display).__name__
+        variant = _EEPROM_VARIANTS.get(name, 0)
+        if isinstance(variant, dict):
+            variant = variant.get(display.colour, 0)
+        if name == "InkyUC8159":
+            variant = 14 if (display.WIDTH, display.HEIGHT) == (600, 448) else 15
+        color = {"multi": "7colour"}.get(display.colour, display.colour)
+        if name in ("InkyE673", "InkyE640", "InkyEL133UF1", "InkySpectra6"):
+            color = "spectra6"
+        return cls(display.WIDTH, display.HEIGHT, color, variant)
+
+
 class Inky:
     """Base class for Inky displays (pHAT, wHAT, etc)."""
 
@@ -66,8 +116,11 @@ class Inky:
             self.WIDTH, self.HEIGHT = resolution
         self.width = self.WIDTH
         self.height = self.HEIGHT
+        self.resolution = (self.WIDTH, self.HEIGHT)
 
         self.colour = colour
+        # Upstream drivers read the HAT EEPROM; report the emulated board.
+        self.eeprom = EmulatedEEPROM.for_display(self)
         self.h_flip = h_flip
         self.v_flip = v_flip
 
@@ -76,6 +129,7 @@ class Inky:
 
         # Border color
         self._border = WHITE
+        self.border_colour = WHITE
 
         # Register with emulator
         state = get_state()
@@ -108,6 +162,7 @@ class Inky:
             colour: Border color constant
         """
         self._border = colour
+        self.border_colour = colour
 
     def set_image(self, image, saturation: float = 0.5):
         """Copy an image to the buffer.

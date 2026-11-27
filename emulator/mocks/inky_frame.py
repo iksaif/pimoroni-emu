@@ -128,7 +128,13 @@ class Button:
         """Access the button's LED directly."""
         return self._led
 
-    # Internal methods for emulator
+    # Internal methods for emulator (ButtonManager calls _press/_release)
+    def _press(self):
+        self._set_pressed(True)
+
+    def _release(self):
+        self._set_pressed(False)
+
     def _set_pressed(self, pressed: bool):
         """Set button state (called by emulator)."""
         was_pressed = self._pressed
