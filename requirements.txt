@@ -1,7 +1,7 @@
-pygame>=2.6.0
-pillow>=11.0.0
-requests>=2.32.0
-watchdog>=4.0.0
+pygame>=2.6.1
+pillow>=12.3.0
+requests>=2.34.0
+watchdog>=6.0.0
 svgelements>=1.9.6
-numpy>=2.0.0
-pytest>=8.0.0
+numpy>=2.2.0
+pytest>=9.0.0
