@@ -7,6 +7,9 @@ Desktop emulator for Pimoroni devices. Runs MicroPython and Raspberry Pi Python 
 ## Quick reference
 
 ```bash
+# Python 3.12 venv (needed for memoryview(image) / some upstream apps)
+python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+
 # Run an app
 python -m emulator --device tufty apps/tufty/hello_badge.py
 
@@ -51,8 +54,14 @@ emulator supports both, transparently for the same `--device` flag:
   in `emulator/mocks/badgeware_tufty.py` (despite the name, it's
   device-agnostic — reads dimensions from `state["device"]`); value types
   (`vec2`, `rect`, `mat3`, `color`, `brush`, `tween`, `algorithm`) live in
-  `emulator/mocks/badgeware_pv.py`. v2-era names (`rom_font`,
-  `pixel_font.load`, `SpriteSheet`, `scroll_text`) are kept as aliases.
+  `emulator/mocks/badgeware_pv.py`; brush rendering and pixel filters
+  (numpy, vectorised, ported from upstream `picovector/{brushes,filters}`)
+  live in `emulator/mocks/badgeware_fx.py`. Images are `(H, W, 4)` uint8
+  RGBA numpy arrays in PicoVector's memory order; `window()`/sprites are
+  views. v2-era names (`rom_font`, `pixel_font.load`, `SpriteSheet`,
+  `scroll_text`) are kept as aliases. Badge installs also add a
+  `sys.meta_path` hook for MicroPython import semantics (slash-path
+  `__import__`, string package `__path__`).
 
 When `--device tufty` (or `badger`/`blinky`) is passed, the emulator
 installs **both** picographics and badgeware mocks so legacy `apps/tufty/`
@@ -86,6 +95,7 @@ scripts/smoke.sh                   # default: --device tufty
 scripts/smoke.sh --device badger   # all upstream Badger apps
 scripts/smoke.sh --device blinky   # all upstream Blinky apps
 scripts/smoke.sh --autosave        # also save frame_00003.png per app
+PYTHON=.venv/bin/python scripts/smoke.sh   # run under another interpreter
 ```
 
 ## Keeping mocks in sync with upstream
@@ -187,7 +197,7 @@ When an upstream example fails:
 
 ## Code conventions
 
-- Python 3.10+, type hints on public APIs
+- Python 3.10+ (3.12 recommended: `__buffer__` / newer f-string syntax), type hints on public APIs
 - Dataclasses for device configs
 - No upstream code is copied into `emulator/` - mocks reimplement APIs from scratch
 - `vendor/` is read-only reference material, never modify it
@@ -196,6 +206,8 @@ When an upstream example fails:
 ## Dependencies
 
 - `pygame` - Display rendering, input events (interactive mode)
+- `numpy` - Badgeware image buffers, brushes and pixel filters
+- `qrcode` - `image.qr()` and upstream QR examples
 - `pillow` - Image manipulation (e-ink dithering, screenshots)
 - `requests` - HTTP bridging for `--real-network`
 - `watchdog` - File watching (future: live reload)

@@ -8,6 +8,7 @@ badgeware API is injected into builtins by the fixture, as on-device.
 
 import builtins
 import math
+import sys
 from pathlib import Path
 
 import pytest
@@ -23,12 +24,16 @@ def bw():
     saved = dict(st)
     st["device"] = get_device("tufty")
     st["headless"] = True
+    import os
+
     from emulator.mocks import badgeware_tufty, install_mocks, uninstall_mocks
+    cwd = os.getcwd()
     install_mocks(device_name="tufty")  # also runs install_badgeware()
     try:
         yield badgeware_tufty
     finally:
         uninstall_mocks()
+        os.chdir(cwd)
         st.clear()
         st.update(saved)
 
@@ -276,3 +281,129 @@ def test_screen_mode_switches_resolution(bw):
     assert (scr.width, scr.height) == (320, 240)
     badge.mode(LORES)
     assert (scr.width, scr.height) == (160, 120)
+
+
+# ── raw buffers (raycast-style framebuffer access) ───────────────────
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="__buffer__ needs Python 3.12+")
+def test_memoryview_of_image_shares_pixels(bw):
+    img = image(4, 2)
+    img.pen = color.rgb(255, 0, 0)
+    img.clear()
+    mv = memoryview(img)
+    assert mv.nbytes == 4 * 2 * 4
+    mv.cast("B")[0:4] = bytes((0, 255, 0, 255))  # RGBA byte order, like PicoVector
+    assert px(img, 0, 0) == 0x00FF00
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="__buffer__ needs Python 3.12+")
+def test_viper_ptr32_writes_whole_pixels(bw):
+    import micropython
+
+    @micropython.viper
+    def clear(buf: ptr32, length: int):
+        for i in range(length):
+            buf[i] = 0
+
+    img = image(3, 3)
+    img.pen = color.rgb(255, 255, 255)
+    img.clear()
+    clear(memoryview(img), 9)
+    assert all(px(img, x, y) == -1 for x in range(3) for y in range(3))
+
+
+def test_viper_ptr32_on_bytearray(bw):
+    import micropython
+
+    @micropython.viper
+    def fill(buf: ptr32, n: int):
+        for i in range(n):
+            buf[i] = 0x11223344
+
+    b = bytearray(8)
+    fill(b, 2)
+    assert b == (0x11223344).to_bytes(4, sys.byteorder) * 2
+
+
+# ── pixel filters / effect brushes ───────────────────────────────────
+def _stripes(w=8, h=8):
+    img = image(w, h)
+    for x in range(w):
+        img.pen = color.rgb(255, 255, 255) if x % 2 else color.rgb(0, 0, 0)
+        img.rectangle(x, 0, 1, h)
+    return img
+
+
+def test_invert_filter(bw):
+    img = _stripes()
+    img.invert()
+    assert px(img, 0, 0) == 0xFFFFFF and px(img, 1, 0) == 0
+
+
+def test_blur_brush_inside_shape_only(bw):
+    img = _stripes(16, 8)
+    img.pen = brush.blur(2)
+    img.rectangle(0, 0, 8, 8)
+    v = px(img, 4, 4)
+    assert 0 < (v >> 16) < 255           # blurred to grey inside
+    assert px(img, 12, 4) in (0, 0xFFFFFF)  # untouched outside
+
+
+def test_pixelate_brush(bw):
+    img = _stripes()
+    img.pen = brush.pixelate(4)
+    img.clear()
+    assert px(img, 1, 0) == px(img, 2, 0) == px(img, 3, 0) == px(img, 0, 0)
+
+
+def test_monochrome_and_threshold(bw):
+    img = image(2, 1)
+    img.pen = color.rgb(255, 0, 0)
+    img.clear()
+    img.monochrome()
+    r, g, b = (px(img, 0, 0) >> 16) & 255, (px(img, 0, 0) >> 8) & 255, px(img, 0, 0) & 255
+    assert r == g == b == (77 * 255) >> 8  # upstream integer luminance
+    img.onebit()
+    assert px(img, 0, 0) == 0
+
+
+def test_crt_darkens_scanlines(bw):
+    img = image(20, 20)
+    img.pen = color.rgb(200, 200, 200)
+    img.clear()
+    img.crt(2, 100)
+    assert (px(img, 10, 10) >> 16) < (px(img, 10, 11) >> 16)
+
+
+def test_bloom_brightens_around_highlights(bw):
+    img = image(20, 20)
+    img.pen = color.rgb(0, 0, 0)
+    img.clear()
+    img.pen = color.rgb(255, 255, 255)
+    img.rectangle(8, 8, 4, 4)
+    img.bloom(100, 255, 4)
+    assert px(img, 6, 10) > 0
+
+
+def test_palette_dither_maps_to_palette(bw):
+    img = image(8, 8)
+    img.pen = color.rgb(128, 128, 128)
+    img.clear()
+    img.palette_dither([color.rgb(0, 0, 0), color.rgb(255, 255, 255)])
+    colours = {px(img, x, y) for x in range(8) for y in range(8)}
+    assert colours <= {0, 0xFFFFFF} and len(colours) == 2
+
+
+def test_run_clears_with_default_clear(bw):
+    assert badge.default_clear == color.black and badge.default_pen == color.white
+
+
+# ── MicroPython import semantics ─────────────────────────────────────
+@needs_vendor_fonts
+def test_slash_import_and_string_package_path(bw):
+    import os
+    os.chdir("/system/apps/demos")
+    mod = __import__("/system/apps/demos/demos")
+    assert isinstance(mod.__path__, str) and mod.__path__ == "/system/apps/demos/demos"
+    assert "blur" in mod.demos
+    blur = __import__(mod.demos["blur"])
+    assert callable(blur.update)

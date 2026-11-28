@@ -214,6 +214,20 @@ class Inky:
         # Quantize image to palette
         return image.quantize(palette=palette_image, dither=Image.Dither.FLOYDSTEINBERG)
 
+    def _palette_blend(self, saturation: float = 0.5, dtype: str = "uint8") -> list:
+        """Return the display palette, as upstream's multi-colour drivers do.
+
+        Upstream blends a measured "saturated" palette with pure colours;
+        the emulator only models the pure palette, so ``saturation`` is
+        accepted but ignored. Like upstream, a trailing white "clear" entry
+        is appended. ``dtype`` is "uint8" (flat [r, g, b, ...]) or "uint24"
+        (one 0xRRGGBB int per colour).
+        """
+        colours = list(self._get_palette()) + [(255, 255, 255)]
+        if dtype == "uint24":
+            return [(r << 16) | (g << 8) | b for r, g, b in colours]
+        return [v for c in colours for v in c]
+
     def _get_palette(self) -> List[Tuple[int, int, int]]:
         """Get the color palette for this display."""
         if self.colour == "black":

@@ -65,6 +65,15 @@ cd pimoroni-emulator
 pip install -e ".[dev]"
 ```
 
+Some upstream Inky examples import Pimoroni's `font-*` packages (e.g.
+`from font_fredoka_one import FredokaOne`). Install them with the
+`examples` extra; without it the emulator substitutes a similar font from
+the host system:
+
+```bash
+pip install 'pimoroni-emulator[examples]'
+```
+
 ## Usage
 
 ```bash
@@ -83,6 +92,9 @@ pimoroni-emulator apps/tufty/hello_badge.py
 
 # List all supported devices
 pimoroni-emulator --list-devices
+
+# Pass arguments to the app (its sys.argv) after "--"
+pimoroni-emulator --device impression vendor/inky/examples/7color/advanced/dither.py -- photo.jpg 0.5
 
 # Headless mode (for CI/testing)
 pimoroni-emulator --device tufty --headless --max-frames 5 app.py
@@ -172,16 +184,28 @@ fine — userspace just can't read BUSY.
 | `machine` | Partial | Pin, PWM, I2C, SPI stubs |
 | `presto` | Good | Presto class, touch |
 | `badger2040` | Good | Badger2040 class |
-| `badgeware` | Good | Badgeware v3 / PicoVector 3.1 (Tufty, Badger, Blinky 2350): shapes, strokes, brushes, fonts, text layout, sprites. Pixel filters (blur brush, dither, bloom...) are accepted but not rendered |
+| `badgeware` | Good | Badgeware v3 / PicoVector 3.1 (Tufty, Badger, Blinky 2350): shapes, strokes, brushes, fonts, text layout, sprites, all pixel filters and effect brushes (blur, bloom, dither, crt, glitch, ...). `memoryview(image)` / viper `ptr32` framebuffer access needs Python 3.12+. No anti-aliasing |
 | `inky` | Good | Inky, InkyImpression, auto-detect |
 | `inky_frame` | Good | InkyFrame class |
 | `network` / `socket` | Good | WiFi connect, sockets pass through to host |
 | `jpegdec` / `pngdec` | Good | Decode via Pillow, render to framebuffer |
 | `picovector` | Good | Vectors, polygons, .af fonts, SVG loading |
 | `qwstpad` | Good | Gamepad input via keyboard/mouse, LED indicators |
+| `qrcode` | Good | Firmware API (`set_text`/`get_size`/`get_module`) on top of the PyPI `qrcode` package |
+| `gpiod` / `gpiodevice` | Partial | libgpiod v2 subset for Inky Impression buttons (A/B/C/D = keys `a`-`d`, edge events) and LED; real ones are used under `--hardware` |
+| `hitherdither` | Partial | Palette, Bayer / cluster-dot / error-diffusion dithering (Yliluoma approximated with Bayer) |
+| `font_*` | Fallback | Real packages via the `examples` extra, otherwise a host font |
+| `inky_helper` | Vendor | Loaded from `vendor/inky-frame/examples/inkylauncher/` on Inky Frame |
 | Sensors | Stubs | BME280, LTR559, LSM6DS3 |
 
 ## Not yet working
+
+### Upstream examples needing unsupported packages
+
+- `vendor/inky/examples/7color/graph.py` needs `seaborn` (and matplotlib/pandas), which is too heavy to depend on or mock. `pip install seaborn` makes it run.
+- `vendor/inky/examples/spectra6/system_stats.py` needs `psutil` with `psutil.sensors_temperatures()`, which only exists on Linux.
+- Inky Frame network examples parse live web content and can break when the upstream site changes (e.g. `inky_frame_quote_of_the_day.py` currently fails parsing Wikiquote, on real hardware too).
+- Hershey vector fonts (`set_font("sans")`, `"cursive"`, ...) are accepted but drawn with `bitmap8`.
 
 ### Hard
 

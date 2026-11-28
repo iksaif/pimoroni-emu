@@ -104,10 +104,12 @@ _DISPLAY_SIZES = {
     DISPLAY_INTERSTATE75_256X64: (256, 64),
 }
 
-# Bitmap fonts built into upstream firmware. The Hershey vector fonts
-# ("sans", "serif", ...) were dropped from MicroPython builds upstream, and
-# set_font() now raises ValueError for any other name.
+# Bitmap fonts built into upstream firmware. set_font() raises ValueError
+# for any other name, except the Hershey vector fonts below: they are only
+# compiled in when the board's usermod includes hershey_fonts (Inky Frame
+# and Presto do), so they're accepted and rendered with bitmap8.
 _BITMAP_FONTS = ("bitmap6", "bitmap8", "bitmap14_outline")
+_HERSHEY_FONTS = ("sans", "gothic", "cursive", "serif_italic", "serif")
 
 
 class PicoGraphics:
@@ -353,6 +355,11 @@ class PicoGraphics:
         if not isinstance(font, str):
             trace_log("PicoGraphics", "set_font(<buffer>) - rendering with bitmap8")
             self._font_name = "bitmap8"
+            self._font = get_font("bitmap8")
+            return
+        if font in _HERSHEY_FONTS:
+            trace_log("PicoGraphics", f"set_font({font!r}) - Hershey font rendered with bitmap8")
+            self._font_name = font
             self._font = get_font("bitmap8")
             return
         if font not in _BITMAP_FONTS:

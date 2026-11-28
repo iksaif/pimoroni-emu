@@ -13,10 +13,8 @@ Design notes:
   (which were bare ints) and v3 colour objects flow through the same
   code path. The arithmetic dunders follow upstream (``c + 20`` lightens),
   not int semantics.
-* ``brush`` instances are ``_Brush`` objects with a ``kind``. The renderer
-  asks ``brush.sampler(...)`` for a ``fn(x, y, dst) -> rgb24 | None``
-  per-pixel function, so gradients, patterns, image textures, erase and
-  the filter brushes (lighten/darken/blur/...) all share one fill path.
+* ``brush`` instances are ``_Brush`` objects with a ``kind`` and params;
+  ``badgeware_fx.render_brush`` turns them into pixels (vectorised).
 * ``mat3`` rotates in **degrees** and mutates in place, like upstream.
 """
 
@@ -744,29 +742,9 @@ PATTERNS = [
 ]
 
 
-def _blend24(dst, rgba):
-    """Alpha-blend packed RGBA over an rgb24 dst (-1 = transparent)."""
-    a = rgba & 0xFF
-    r, g, b = (rgba >> 24) & 0xFF, (rgba >> 16) & 0xFF, (rgba >> 8) & 0xFF
-    if a >= 255 or dst < 0:
-        return (r << 16) | (g << 8) | b if a > 0 else None
-    if a == 0:
-        return None
-    k = a / 255
-    dr, dg, db = (dst >> 16) & 0xFF, (dst >> 8) & 0xFF, dst & 0xFF
-    return (int(r * k + dr * (1 - k)) << 16) | (int(g * k + dg * (1 - k)) << 8) | int(b * k + db * (1 - k))
-
-
-def _adjust24(dst, fn):
-    if dst < 0:
-        return None
-    r, g, b = fn((dst >> 16) & 0xFF, (dst >> 8) & 0xFF, dst & 0xFF)
-    return (_clamp8(r) << 16) | (_clamp8(g) << 8) | _clamp8(b)
-
-
 class _Brush:
-    """A fill brush. ``kind`` selects behaviour; ``sampler(img)`` returns a
-    per-pixel ``fn(x, y, dst_rgb24) -> rgb24 | None`` (None = leave dst)."""
+    """A fill brush: ``kind`` plus its parameters. Rendering lives in
+    ``badgeware_fx.render_brush``."""
 
     def __init__(self, kind, **params):
         self.kind = kind
@@ -802,89 +780,6 @@ class _Brush:
     @transform.setter
     def transform(self, m):
         self.params["transform"] = m
-
-    def sampler(self):  # noqa: C901 — one branch per brush kind
-        p = self.params
-        k = self.kind
-        if k == "pattern":
-            pat, c1, c2 = p["pattern"], int(p["c1"]), int(p["c2"])
-
-            def fn(x, y, dst):
-                return _blend24(dst, c1 if pat[y & 7] & (0x80 >> (x & 7)) else c2)
-            return fn
-        if k == "gradient":
-            stops = p["stops"]
-            inv = p["transform"].inverse() if p.get("transform") else None
-            x1, y1, x2, y2 = p["x1"], p["y1"], p["x2"], p["y2"]
-            dx, dy = x2 - x1, y2 - y1
-            L2 = dx * dx + dy * dy or 1.0
-            radius = math.sqrt(L2)
-            a0 = math.atan2(dy, dx)
-            gtype = p["type"]
-            lut = [int(_sample_stops(stops, i / 255)) for i in range(256)]
-
-            def fn(x, y, dst):
-                px, py = (x + 0.5, y + 0.5) if inv is None else inv.apply(x + 0.5, y + 0.5)
-                if gtype == brush.RADIAL:
-                    t = math.hypot(px - x1, py - y1) / radius
-                elif gtype == brush.CONICAL:
-                    t = ((math.atan2(py - y1, px - x1) - a0) / (2 * math.pi)) % 1.0
-                else:
-                    t = ((px - x1) * dx + (py - y1) * dy) / L2
-                t = 0 if t < 0 else 1 if t > 1 else t
-                return _blend24(dst, lut[int(t * 255)])
-            return fn
-        if k == "image":
-            src = p["img"]
-            inv = p["transform"].inverse() if p.get("transform") else None
-            sw, sh = src.width, src.height
-
-            def fn(x, y, dst):
-                sx, sy = (x, y) if inv is None else inv.apply(x + 0.5, y + 0.5)
-                sx, sy = int(math.floor(sx)) % max(1, sw), int(math.floor(sy)) % max(1, sh)
-                v = src._get24(sx, sy)
-                if v >= 0:
-                    return v
-                if v == -1:
-                    return None
-                p = -2 - v  # partially transparent texel (see badgeware_tufty._enc)
-                return _blend24(dst, ((p & 0xFFFFFF) << 8) | ((p >> 24) & 0xFF))
-            return fn
-        if k == "fractal":
-            stops = p.get("stops") or [(0.0, color.black), (1.0, color.white)]
-            sc = p["scale"] or 64.0
-            seed = p["seed"]
-
-            def fn(x, y, dst):
-                n = 0.5 + 0.25 * math.sin((x + seed) / sc * 2.1) + 0.25 * math.cos((y - seed) / sc * 1.7)
-                return _blend24(dst, int(_sample_stops(stops, n)))
-            return fn
-        if k == "erase":
-            c = p.get("c")
-            if c is None:
-                return lambda x, y, dst: -1
-            return lambda x, y, dst: _blend24(dst, int(c))
-        if k == "lighten":
-            amt = p["amount"]
-            return lambda x, y, dst: _adjust24(dst, lambda r, g, b: (r + amt, g + amt, b + amt))
-        if k == "darken":
-            amt = p["amount"]
-            return lambda x, y, dst: _adjust24(dst, lambda r, g, b: (r - amt, g - amt, b - amt))
-        if k == "monochrome":
-            return lambda x, y, dst: _adjust24(dst, lambda r, g, b: ((r * 3 + g * 6 + b) // 10,) * 3)
-        if k == "invert":
-            return lambda x, y, dst: _adjust24(dst, lambda r, g, b: (255 - r, 255 - g, 255 - b))
-        if k == "threshold":
-            lvl, lo, hi = p["level"], int(p["lo"]), int(p["hi"])
-            return lambda x, y, dst: None if dst < 0 else _blend24(
-                dst, hi if ((dst >> 16 & 255) * 3 + (dst >> 8 & 255) * 6 + (dst & 255)) // 10 >= lvl else lo)
-        if k == "duotone":
-            sh_, hi_ = _as_color(p["shadow"]), _as_color(p["highlight"])
-            return lambda x, y, dst: None if dst < 0 else _blend24(
-                dst, int(sh_.mix(hi_, ((dst >> 16 & 255) * 3 + (dst >> 8 & 255) * 6 + (dst & 255)) // 10)))
-        # pixelate / blur / dither / noise / glitch / crt / ... : approximated
-        # as a no-op over the destination (the shape still "masks" correctly).
-        return lambda x, y, dst: None
 
 
 class brush:

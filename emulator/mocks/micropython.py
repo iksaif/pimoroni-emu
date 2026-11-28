@@ -1,6 +1,45 @@
 """Mock implementation of MicroPython's micropython module."""
 
+import builtins
+import functools
+import inspect
 from typing import Callable, Optional
+
+
+# Viper pointer types. In viper code `buf: ptr32` makes `buf[i]` a 32-bit
+# word access into the buffer; MicroPython exposes these names as builtins
+# inside viper functions, so they must exist when the annotations are
+# evaluated at def time.
+class _ViperPtr:
+    def __init__(self, name, fmt):
+        self.__name__ = name
+        self.fmt = fmt
+
+    def __repr__(self):
+        return self.__name__
+
+
+ptr8 = _ViperPtr("ptr8", "B")
+ptr16 = _ViperPtr("ptr16", "H")
+ptr32 = _ViperPtr("ptr32", "I")
+_VIPER_NAMES = {"ptr8": ptr8, "ptr16": ptr16, "ptr32": ptr32, "uint": int}
+for _n, _v in _VIPER_NAMES.items():
+    if not hasattr(builtins, _n):
+        setattr(builtins, _n, _v)
+
+
+def _as_ptr(value, fmt):
+    """View a buffer-protocol object as an array of `fmt` elements."""
+    try:
+        mv = memoryview(value)
+    except TypeError:
+        return value  # an int address or similar: leave it alone
+    if mv.format == fmt and mv.ndim == 1:
+        return mv
+    mv = mv.cast("B")
+    size = {"B": 1, "H": 2, "I": 4}[fmt]
+    usable = len(mv) - len(mv) % size
+    return mv[:usable].cast(fmt)
 
 
 def const(value):
@@ -14,8 +53,31 @@ def native(fn):
 
 
 def viper(fn):
-    """@micropython.viper — type-specialised native code (no-op in CPython)."""
-    return fn
+    """@micropython.viper — type-specialised native code.
+
+    Runs as plain Python, except that arguments annotated `ptr8`/`ptr16`/
+    `ptr32` are re-viewed as byte/halfword/word arrays over the passed
+    buffer, so `buf[i] = 0` on a `ptr32` writes a whole 32-bit pixel just
+    as it does on the device.
+    """
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return fn
+    ptr_args = {name: p.annotation.fmt for name, p in sig.parameters.items()
+                if isinstance(p.annotation, _ViperPtr)}
+    if not ptr_args:
+        return fn
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        bound = sig.bind(*args, **kwargs)
+        for name, fmt in ptr_args.items():
+            if name in bound.arguments:
+                bound.arguments[name] = _as_ptr(bound.arguments[name], fmt)
+        return fn(*bound.args, **bound.kwargs)
+
+    return wrapper
 
 
 def asm_thumb(fn):

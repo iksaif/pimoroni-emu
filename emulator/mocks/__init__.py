@@ -455,6 +455,9 @@ def install_mocks(device_name=None):
     # Only provide usocket for MicroPython compatibility
     sys.modules["usocket"] = mock_socket
     sys.modules["jpegdec"] = jpegdec
+    # Firmware `qrcode` (set_text/get_size/get_module) over the PyPI package
+    from emulator.mocks import qrcode as mock_qrcode
+    mock_qrcode.register()
 
     # Device-specific modules — only install if matching the target device
     # (or if no device specified, install all for backwards compat)
@@ -480,6 +483,11 @@ def install_mocks(device_name=None):
         badgeware_tufty.install_badgeware()
     if not _dn or "inky" in _dn:
         sys.modules["inky_frame"] = inky_frame
+    if "inky frame" in _dn:
+        # inky_helper.py ships as an example file (copied to the board root
+        # on real devices): resolve `import inky_helper` to the vendor copy.
+        from emulator.mocks.vendor_modules import install_vendor_modules
+        install_vendor_modules("inky_frame")
     if not _dn or "badger" in _dn:
         sys.modules["badger2040"] = badger2040
         sys.modules["badger_os"] = badger_os
@@ -537,10 +545,14 @@ def install_inky_mocks():
     Registers all upstream submodules so imports like
     `from inky.inky_uc8159 import Inky` or `from inky.phat import InkyPHAT` work.
     """
+    import importlib
     import types
 
     from emulator.mocks import inky
-    from emulator.mocks.inky import auto as inky_auto
+
+    # `inky.auto` is the auto() function on the package (as upstream);
+    # fetch the submodule itself from sys.modules.
+    inky_auto = importlib.import_module("emulator.mocks.inky.auto")
 
     sys.modules["inky"] = inky
     sys.modules["inky.auto"] = inky_auto
@@ -585,6 +597,11 @@ def install_inky_mocks():
     # mock module (upstream simulation support)
     mock_mod = types.ModuleType("inky.mock")
     sys.modules["inky.mock"] = mock_mod
+
+    # Third-party packages the upstream Inky examples import:
+    # gpiod/gpiodevice (buttons, LED), hitherdither, Pimoroni font-* packages.
+    from emulator.mocks.rpi_extras import install_rpi_extras
+    install_rpi_extras()
 
 
 def install_badgeware_mocks():

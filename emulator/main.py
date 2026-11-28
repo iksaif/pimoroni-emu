@@ -32,6 +32,7 @@ Examples:
   python -m emulator --device presto --headless --autosave frames/ apps/presto/app.py
   python -m emulator --device blinky --trace apps/blinky/scroll.py
   python -m emulator --list-devices
+  python -m emulator --device impression app.py -- photo.jpg 0.5   (args after -- go to the app)
 
 Supported devices: tufty, blinky, presto, badger
         """,
@@ -142,7 +143,15 @@ Supported devices: tufty, blinky, presto, badger
              "and exit. Verifies the panel + wiring before running an app.",
     )
 
-    return parser.parse_args()
+    # Everything after a bare "--" is passed to the app as sys.argv[1:]
+    argv = sys.argv[1:]
+    app_args: list = []
+    if "--" in argv:
+        i = argv.index("--")
+        argv, app_args = argv[:i], argv[i + 1:]
+    args = parser.parse_args(argv)
+    args.app_args = app_args
+    return args
 
 
 def _print_device_table():
@@ -207,6 +216,10 @@ def main():
     """Main entry point."""
     args = parse_args()
 
+    # Apps run straight out of vendor/ (read-only submodules); don't leave
+    # __pycache__ directories behind in them.
+    sys.dont_write_bytecode = True
+
     # List devices and exit
     if args.list_devices:
         _print_device_table()
@@ -234,6 +247,9 @@ def main():
                   file=sys.stderr)
             print(f"  Did you mean: {app_path.stem}.py?", file=sys.stderr)
             return 1
+        # The app sees its own path (plus any args after "--") in sys.argv,
+        # not the emulator's command line.
+        sys.argv = [str(app_path)] + list(args.app_args)
     else:
         app_path = None
 

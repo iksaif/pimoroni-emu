@@ -16,6 +16,7 @@ Mock class mapping to upstream drivers:
   InkyEL133UF1                   → InkySpectra6 (Spectra 6-color, 1600x1200)
 """
 
+from emulator.mocks.inky.auto import auto  # noqa: F401  (upstream: `from inky import auto`)
 from emulator.mocks.inky.inky import Inky, InkyMock
 from emulator.mocks.inky.inky_ac073tc1a import InkyAC073TC1A
 from emulator.mocks.inky.inky_spectra6 import InkySpectra6

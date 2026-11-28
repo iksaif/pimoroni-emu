@@ -15,11 +15,10 @@ Value types (vec2, rect, mat3, color, brush, tween, algorithm) live in
 `badgeware_pv.py`. This module holds everything that touches pixels:
 fonts, shapes, `image` and the display/badge plumbing.
 
-Pixels are stored per image as lists of rows of ints: an opaque pixel is
-`0xRRGGBB`, a fully transparent one is -1, and a partially transparent
-one is encoded as `-2 - ((a << 24) | rgb)` (see `_enc`/`_dec`). Only the
-screen is backed by a PicoGraphics instance, used purely to push frames
-to the emulator display.
+Each image is a (H, W, 4) numpy array of straight-alpha RGBA in
+PicoVector's memory order; brushes and filters are evaluated by
+`badgeware_fx.py`. Only the screen is backed by a PicoGraphics instance,
+used purely to push frames to the emulator display.
 
 v2-era names (rom_font, pixel_font.load, SpriteSheet, AnimatedSprite,
 scroll_text, load_font, mode, legacy argument orders) are kept so the
@@ -33,12 +32,14 @@ import struct as _struct
 import time as _time
 from typing import Optional
 
+import numpy as np
+
 from emulator import get_state
 from emulator.mocks import badgeware as _legacy  # clamp/rnd/frnd/scroll_text
+from emulator.mocks import badgeware_fx as fx
 from emulator.mocks.badgeware_pv import (
     PATTERNS,
     _as_color,
-    _blend24,
     _Brush,
     _xy,
     _xywh,
@@ -99,49 +100,6 @@ def set_brightness(value):
 def mode(m, force=False):
     """v2-era alias for badge.mode()."""
     return badge.mode(m)
-
-
-# ── pixel encoding ───────────────────────────────────────────────────
-_TRANSPARENT = -1
-
-
-def _enc(rgb, a):
-    """Encode an rgb24 + alpha into a stored pixel value."""
-    if a >= 255:
-        return rgb
-    if a <= 0:
-        return _TRANSPARENT
-    return -2 - ((a << 24) | rgb)
-
-
-def _dec(v):
-    """Stored pixel → (rgb24, alpha)."""
-    if v >= 0:
-        return v, 255
-    if v == _TRANSPARENT:
-        return 0, 0
-    p = -2 - v
-    return p & 0xFFFFFF, (p >> 24) & 0xFF
-
-
-def _over(dst, src):
-    """Composite a stored src pixel over a stored dst pixel."""
-    if src >= 0:
-        return src
-    if src == _TRANSPARENT:
-        return dst
-    rgb, a = _dec(src)
-    if dst < 0:
-        drgb, da = _dec(dst)
-        if da == 0:
-            return src
-    else:
-        drgb = dst
-    k = a / 255
-    r = int(((rgb >> 16) & 255) * k + ((drgb >> 16) & 255) * (1 - k))
-    g = int(((rgb >> 8) & 255) * k + ((drgb >> 8) & 255) * (1 - k))
-    b = int((rgb & 255) * k + (drgb & 255) * (1 - k))
-    return (r << 16) | (g << 8) | b
 
 
 # ── Fonts ────────────────────────────────────────────────────────────
@@ -893,8 +851,35 @@ _GLYPHS: dict = {}
 
 
 # ── image ────────────────────────────────────────────────────────────
+def _drawop(method):
+    """Mark a public drawing call: brush results are computed once per
+    outermost call (over its bounding box) and spans copy from them."""
+    def wrapper(self, *args, **kw):
+        outer = self._depth == 0
+        self._depth += 1
+        if outer:
+            self._layer = None
+            self._box = None
+        try:
+            return method(self, *args, **kw)
+        finally:
+            self._depth -= 1
+            if outer:
+                self._layer = None
+                self._box = None
+    wrapper.__name__ = method.__name__
+    wrapper.__doc__ = method.__doc__
+    return wrapper
+
+
 class image:
-    """An RGBA pixel buffer (the screen, off-screen canvases, sub-views)."""
+    """An RGBA pixel buffer (the screen, off-screen canvases, sub-views).
+
+    Backed by a ``(H, W, 4)`` uint8 numpy array of straight-alpha RGBA, in
+    PicoVector's memory order. `window()` / sprite cells are numpy views
+    sharing the parent's pixels. On Python 3.12+ the image also exports the
+    buffer protocol, so `memoryview(img)` (and viper `ptr32` code) works.
+    """
 
     OFF, X2, X4 = 0, 1, 2
     EVEN_ODD, NON_ZERO = 0, 1
@@ -904,21 +889,23 @@ class image:
     TOP, MIDDLE, BOTTOM = 0, 1, 2
     CLIP, ELLIPSES = 0, 1
 
-    _TRANSPARENT = _TRANSPARENT
+    _TRANSPARENT = -1
 
     def __init__(self, width, height, buffer=None, *, _view=None):
+        w, h = int(width), int(height)
         if _view is not None:
-            parent, ox, oy = _view
-            self._rows = parent._rows
-            self._ox, self._oy = ox, oy
+            self._arr = _view
+        elif buffer is not None:
+            arr = np.frombuffer(buffer, dtype=np.uint8, count=w * h * 4).reshape(h, w, 4)
+            self._arr = arr if arr.flags.writeable else arr.copy()
         else:
-            self._rows = [[_TRANSPARENT] * int(width) for _ in range(int(height))]
-            self._ox = self._oy = 0
-        self._w, self._h = int(width), int(height)
-        self._clip = (0, 0, self._w, self._h)
+            self._arr = np.zeros((h, w, 4), dtype=np.uint8)
+        self._clip = (0, 0, w, h)
+        self._depth = 0
+        self._layer = None
+        self._box = None
         self._pen = color.white
-        self._fn = None
-        self._solid = 0xFFFFFF
+        self._solid = None
         self._font = None
         self.antialias = image.OFF
         self.fill_rule = image.EVEN_ODD
@@ -929,12 +916,21 @@ class image:
         self._font = pixel_font("sins")
 
     def __repr__(self):
-        return f"image({self._w} x {self._h})"
+        return f"image({self.width} x {self.height})"
+
+    # ── buffer protocol (Python 3.12+) ───────────────────────────────
+    def __buffer__(self, flags):
+        if not self._arr.flags.c_contiguous:
+            raise BufferError("image view is not contiguous")
+        return memoryview(self._arr)
+
+    def __release_buffer__(self, view):
+        view.release()
 
     # ── geometry ─────────────────────────────────────────────────────
-    width = property(lambda self: self._w)
-    height = property(lambda self: self._h)
-    stride = property(lambda self: self._w * 4)
+    width = property(lambda self: self._arr.shape[1])
+    height = property(lambda self: self._arr.shape[0])
+    stride = property(lambda self: self._arr.strides[0])
     has_palette = property(lambda self: self._palette is not None)
     palette_size = property(lambda self: len(self._palette) if self._palette else 0)
 
@@ -948,19 +944,15 @@ class image:
 
     @property
     def raw(self):
-        out = bytearray()
-        for y in range(self._h):
-            row = self._rows[y + self._oy]
-            for x in range(self._w):
-                rgb, a = _dec(row[x + self._ox])
-                out += bytes(((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a))
-        return out
+        if self._arr.flags.c_contiguous:
+            return memoryview(self._arr).cast("B")
+        return bytearray(self._arr.tobytes())
 
     def _resize(self, w, h):
-        """Reallocate (screen only — mode changes)."""
-        self._rows = [[0] * int(w) for _ in range(int(h))]
-        self._w, self._h = int(w), int(h)
-        self._clip = (0, 0, self._w, self._h)
+        """Reallocate as opaque black (screen only — mode changes)."""
+        self._arr = np.zeros((int(h), int(w), 4), dtype=np.uint8)
+        self._arr[..., 3] = 255
+        self._clip = (0, 0, int(w), int(h))
 
     @property
     def clip(self):
@@ -970,13 +962,13 @@ class image:
     @clip.setter
     def clip(self, r):
         if r is None:
-            self._clip = (0, 0, self._w, self._h)
+            self._clip = (0, 0, self.width, self.height)
             return
         x, y, w, h, _ = _xywh((r,))
         x0 = max(0, int(math.floor(x)))
         y0 = max(0, int(math.floor(y)))
-        x1 = min(self._w, int(math.ceil(x + w)))
-        y1 = min(self._h, int(math.ceil(y + h)))
+        x1 = min(self.width, int(math.ceil(x + w)))
+        y1 = min(self.height, int(math.ceil(y + h)))
         self._clip = (x0, y0, max(x0, x1), max(y0, y1))
 
     @property
@@ -1010,30 +1002,14 @@ class image:
 
     def _sync_pen(self):
         p = self._pen
-        self._fn = None
-        if isinstance(p, _Brush):
-            fn = p.sampler()
-            if self._alpha < 255:
-                k = self._alpha / 255
-
-                def faded(x, y, dst, fn=fn, k=k):
-                    v = fn(x, y, dst)
-                    if v is None or v < 0 or dst < 0:
-                        return v
-                    return _blend24(dst, (v << 8) | int(255 * k))
-                fn = faded
-            self._fn = fn
-            self._solid = _rgb24(p.solid())
-            return
+        self._layer = None
         if isinstance(p, tuple):  # v2-era legacy brush tuple
-            c = p[1] if len(p) > 1 and isinstance(p[1], int) else color.white
-            p = _as_color(c)
-        c = int(p) if isinstance(p, int) else int(color.white)
-        a = (c & 0xFF) * self._alpha // 255
-        self._solid = (c >> 8) & 0xFFFFFF
-        if a < 255:
-            rgba = (c & ~0xFF) | a
-            self._fn = lambda x, y, dst, rgba=rgba: _blend24(dst, rgba)
+            p = _as_color(p[1] if len(p) > 1 and isinstance(p[1], int) else color.white)
+        if isinstance(p, int) and not isinstance(p, _Brush):
+            r, g, b, a = fx.rgba_of(p)
+            self._solid = np.array((r, g, b, 255), np.uint8) if a == 255 and self._alpha == 255 else None
+        else:
+            self._solid = None
 
     @property
     def font(self):
@@ -1042,6 +1018,38 @@ class image:
     @font.setter
     def font(self, value):
         self._font = value
+
+    # ── brush evaluation ─────────────────────────────────────────────
+    def _hint(self, x0, y0, x1, y1):
+        """Bounding box of the current drawing call (outermost only)."""
+        if self._box is None and self._depth <= 1:
+            cx0, cy0, cx1, cy1 = self._clip
+            self._box = (max(cx0, int(math.floor(x0))), max(cy0, int(math.floor(y0))),
+                         min(cx1, int(math.ceil(x1)) + 1), min(cy1, int(math.ceil(y1)) + 1))
+
+    def _get_layer(self, y, x0, x1):
+        lay = self._layer
+        if lay is not None:
+            lx, ly, w, h, _ = lay
+            if ly <= y < ly + h and lx <= x0 and x1 <= lx + w:
+                return lay
+        bx0, by0, bx1, by1 = self._box if self._box is not None else self._clip
+        if not (by0 <= y < by1 and bx0 <= x0 and x1 <= bx1):
+            bx0, by0, bx1, by1 = self._clip
+        w, h = max(0, bx1 - bx0), max(0, by1 - by0)
+        p = self._pen
+        dst = self._arr[by0:by0 + h, bx0:bx0 + w]
+        if isinstance(p, _Brush):
+            res = fx.render_brush(p, self._arr, bx0, by0, w, h)
+        else:
+            c = p if isinstance(p, int) else color.white
+            layer = np.empty_like(dst)
+            layer[:] = fx.rgba_of(c)
+            res = fx.over(dst, layer)
+        if self._alpha < 255:
+            res = fx.lerp(dst, res, self._alpha / 255)
+        self._layer = (bx0, by0, w, h, res)
+        return self._layer
 
     # ── low-level span writer (local coords, x1 exclusive) ───────────
     def _span(self, y, x0, x1):
@@ -1054,27 +1062,31 @@ class image:
             x1 = cx1
         if x0 >= x1:
             return
-        row = self._rows[y + self._oy]
-        ox = self._ox
-        fn = self._fn
-        if fn is None:
-            row[x0 + ox:x1 + ox] = [self._solid] * (x1 - x0)
+        if self._solid is not None:
+            self._arr[y, x0:x1] = self._solid
             return
-        for x in range(x0, x1):
-            v = fn(x, y, row[x + ox])
-            if v is not None:
-                row[x + ox] = v
+        lx, ly, _w, _h, res = self._get_layer(y, x0, x1)
+        self._arr[y, x0:x1] = res[y - ly, x0 - lx:x1 - lx]
 
     def _rect_px(self, x, y, w, h):
-        for yy in range(y, y + h):
-            self._span(yy, x, x + w)
+        cx0, cy0, cx1, cy1 = self._clip
+        x0, y0 = max(cx0, x), max(cy0, y)
+        x1, y1 = min(cx1, x + w), min(cy1, y + h)
+        if x0 >= x1 or y0 >= y1:
+            return
+        if self._solid is not None:
+            self._arr[y0:y1, x0:x1] = self._solid
+            return
+        for yy in range(y0, y1):
+            self._span(yy, x0, x1)
 
     def _fill_polygons(self, subpaths, nonzero=None):
         """Scanline fill (pixel-centre sampling) across all contours."""
         if nonzero is None:
             nonzero = self.fill_rule == image.NON_ZERO
         edges = []
-        ymin, ymax = math.inf, -math.inf
+        xmin = ymin = math.inf
+        xmax = ymax = -math.inf
         for pts in subpaths:
             n = len(pts)
             if n < 3:
@@ -1082,6 +1094,7 @@ class image:
             for i in range(n):
                 x1, y1 = pts[i]
                 x2, y2 = pts[(i + 1) % n]
+                xmin, xmax = min(xmin, x1), max(xmax, x1)
                 if y1 == y2:
                     continue
                 d = 1
@@ -1092,6 +1105,7 @@ class image:
                 ymax = max(ymax, y2)
         if not edges:
             return
+        self._hint(xmin, ymin, xmax, ymax)
         cy0, cy1 = self._clip[1], self._clip[3]
         ys = max(cy0, int(math.floor(ymin)))
         ye = min(cy1 - 1, int(math.ceil(ymax)))
@@ -1119,59 +1133,75 @@ class image:
         self._fill_polygons([pts])
 
     def _pixel(self, x, y):
-        self._span(int(math.floor(y)), int(math.floor(x)), int(math.floor(x)) + 1)
+        xi, yi = int(math.floor(x)), int(math.floor(y))
+        self._span(yi, xi, xi + 1)
 
     def _get24(self, x, y):
-        """Stored pixel at local (x, y), or -1 outside."""
-        if 0 <= x < self._w and 0 <= y < self._h:
-            return self._rows[y + self._oy][x + self._ox]
-        return _TRANSPARENT
+        """rgb24 at local (x, y); -1 if fully transparent or outside."""
+        if 0 <= x < self.width and 0 <= y < self.height:
+            r, g, b, a = (int(v) for v in self._arr[y, x])
+            return -1 if a == 0 else (r << 16) | (g << 8) | b
+        return -1
 
     # ── drawing ──────────────────────────────────────────────────────
+    @_drawop
     def clear(self):
         x0, y0, x1, y1 = self._clip
-        for y in range(y0, y1):
-            self._span(y, x0, x1)
+        self._hint(x0, y0, x1 - 1, y1 - 1)
+        self._rect_px(x0, y0, x1 - x0, y1 - y0)
 
+    @_drawop
     def rectangle(self, *args):
         x, y, w, h, _ = _xywh(args)
         x0, y0 = int(math.floor(x)), int(math.floor(y))
         x1, y1 = int(math.floor(x + w)), int(math.floor(y + h))
-        for yy in range(min(y0, y1), max(y0, y1)):
-            self._span(yy, min(x0, x1), max(x0, x1))
+        x0, x1 = min(x0, x1), max(x0, x1)
+        y0, y1 = min(y0, y1), max(y0, y1)
+        self._hint(x0, y0, x1, y1)
+        self._rect_px(x0, y0, x1 - x0, y1 - y0)
 
+    @_drawop
     def hspan(self, x, y, w):
         self._span(int(y), int(x), int(x) + int(w))
 
+    @_drawop
     def vspan(self, x, y, h):
-        for yy in range(int(y), int(y) + int(h)):
-            self._span(yy, int(x), int(x) + 1)
+        self._hint(x, y, x + 1, y + h)
+        self._rect_px(int(x), int(y), 1, int(h))
 
+    @_drawop
     def put(self, *args):
         x, y, _ = _xy(args)
+        self._hint(x, y, x + 1, y + 1)
         self._pixel(x, y)
 
     pixel = put
 
     def get(self, *args):
         x, y, _ = _xy(args)
-        rgb, a = _dec(self._get24(int(x), int(y)))
-        return color.rgb((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a)
+        xi, yi = int(x), int(y)
+        if 0 <= xi < self.width and 0 <= yi < self.height:
+            return color.rgb(*(int(v) for v in self._arr[yi, xi]))
+        return color.rgb(0, 0, 0, 0)
 
+    @_drawop
     def circle(self, *args):
         cx, cy, i = _xy(args)
         self._fill_polygon(_circle_pts(cx, cy, float(args[i])))
 
+    @_drawop
     def triangle(self, *args):
         ax, ay, i = _xy(args)
         bx, by, i = _xy(args, i)
         cx, cy, _ = _xy(args, i)
         self._fill_polygon([(ax, ay), (bx, by), (cx, cy)])
 
+    @_drawop
     def line(self, *args):
         x0, y0, i = _xy(args)
         x1, y1, _ = _xy(args, i)
         x0, y0, x1, y1 = int(round(x0)), int(round(y0)), int(round(x1)), int(round(y1))
+        self._hint(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
         dx, dy = abs(x1 - x0), -abs(y1 - y0)
         sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
         err = dx + dy
@@ -1187,15 +1217,18 @@ class image:
                 err += dx
                 y0 += sy
 
+    @_drawop
     def shape(self, s):
         if isinstance(s, (list, tuple)):
+            contours = []
             for sub in s:
-                self.shape(sub)
-            return
-        contours = s.contours()
-        if not contours:
-            return
-        self._fill_polygons(contours, nonzero=True if s._nonzero else None)
+                contours.extend(sub.contours())
+            nonzero = any(sub._nonzero for sub in s) or None
+        else:
+            contours = s.contours()
+            nonzero = True if s._nonzero else None
+        if contours:
+            self._fill_polygons(contours, nonzero=nonzero)
 
     def shapes(self, entries):
         saved = self._pen
@@ -1423,6 +1456,7 @@ class image:
             size = float(kw["font_size"])
         return mode_, at, size
 
+    @_drawop
     def text(self, message, *args, **kw):
         s = str(message)
         mode_, at, size = self._text_args(args, kw)
@@ -1512,50 +1546,59 @@ class image:
         if flip_y:
             dy, dh = dy + dh, -dh
         cx0, cy0, cx1, cy1 = self._clip
-        ga = self._alpha
-        same_size = dw == sw and dh == sh and not flip_x and not flip_y
-        srows, sox, soy = src._rows, src._ox, src._oy
-        ox, oy = self._ox, self._oy
-        for j in range(max(0, cy0 - dy), min(dh, cy1 - dy)):
-            ty = dy + j
-            syy = j if same_size else (sh - 1 - (j * sh) // dh if flip_y else (j * sh) // dh)
-            syy += sy
-            if not (0 <= syy < src.height):
-                continue
-            srow = srows[syy + soy]
-            drow = self._rows[ty + oy]
-            for i in range(max(0, cx0 - dx), min(dw, cx1 - dx)):
-                sxx = i if same_size else (sw - 1 - (i * sw) // dw if flip_x else (i * sw) // dw)
-                sxx += sx
-                if not (0 <= sxx < src.width):
-                    continue
-                v = srow[sxx + sox]
-                if v == _TRANSPARENT:
-                    continue
-                if ga < 255:
-                    rgb, a = _dec(v)
-                    v = _enc(rgb, a * ga // 255)
-                t = dx + i + ox
-                drow[t] = _over(drow[t], v)
+        x0, y0 = max(cx0, dx), max(cy0, dy)
+        x1, y1 = min(cx1, dx + dw), min(cy1, dy + dh)
+        if x0 >= x1 or y0 >= y1:
+            return
+        # nearest-neighbour source indices for every destination pixel
+        ii = np.arange(x0 - dx, x1 - dx)
+        jj = np.arange(y0 - dy, y1 - dy)
+        si = (ii * sw) // dw
+        sj = (jj * sh) // dh
+        if flip_x:
+            si = sw - 1 - si
+        if flip_y:
+            sj = sh - 1 - sj
+        si, sj = si + sx, sj + sy
+        okx = (si >= 0) & (si < src.width)
+        oky = (sj >= 0) & (sj < src.height)
+        if not okx.any() or not oky.any():
+            return
+        part = src._arr[np.clip(sj, 0, src.height - 1)][:, np.clip(si, 0, src.width - 1)]
+        if not (okx.all() and oky.all()):
+            part = part.copy()
+            part[~oky, :, 3] = 0
+            part[:, ~okx, 3] = 0
+        if self._alpha < 255:
+            part = part.copy()
+            part[..., 3] = (part[..., 3].astype(np.uint16) * self._alpha // 255).astype(np.uint8)
+        dst = self._arr[y0:y1, x0:x1]
+        if part[..., 3].min() == 255:
+            dst[:] = part
+        else:
+            dst[:] = fx.over(dst, part)
 
     def _span_tex(self, src, p, length, uv0, uv1, vertical):
         x, y, _ = _xy((p,))
         u0, v0, _ = _xy((uv0,))
         u1, v1, _ = _xy((uv1,))
         n = int(round(length))
-        if n <= 0:
+        if n <= 0 or src.width == 0 or src.height == 0:
             return
-        for k in range(n):
-            t = (k + 0.5) / n
-            su = int(u0 + (u1 - u0) * t)
-            sv = int(v0 + (v1 - v0) * t)
-            v = src._get24(su, sv)
-            px, py = (int(x), int(y) + k) if vertical else (int(x) + k, int(y))
-            if v != _TRANSPARENT and 0 <= px < self._w and 0 <= py < self._h:
-                cx0, cy0, cx1, cy1 = self._clip
-                if cx0 <= px < cx1 and cy0 <= py < cy1:
-                    row = self._rows[py + self._oy]
-                    row[px + self._ox] = _over(row[px + self._ox], v)
+        t = (np.arange(n) + 0.5) / n
+        su = np.clip((u0 + (u1 - u0) * t).astype(np.int64), 0, src.width - 1)
+        sv = np.clip((v0 + (v1 - v0) * t).astype(np.int64), 0, src.height - 1)
+        texels = src._arr[sv, su]
+        k = np.arange(n)
+        px = np.full(n, int(x)) if vertical else int(x) + k
+        py = int(y) + k if vertical else np.full(n, int(y))
+        cx0, cy0, cx1, cy1 = self._clip
+        ok = (px >= cx0) & (px < cx1) & (py >= cy0) & (py < cy1)
+        if not ok.any():
+            return
+        px, py, texels = px[ok], py[ok], texels[ok]
+        dst = self._arr[py, px]
+        self._arr[py, px] = fx.over(dst[None], texels[None])[0]
 
     def blit_vspan(self, src, p, length, uv0, uv1, filter=0):  # noqa: A002
         self._span_tex(src, p, length, uv0, uv1, True)
@@ -1567,49 +1610,33 @@ class image:
     @staticmethod
     def load(path_or_bytes, width=0, height=0):
         """Load a PNG/JPEG/GIF (path or bytes) into a new image."""
-        try:
-            from PIL import Image as _PIL_Image
-        except ImportError:
-            return image(16, 16)
         import io as _io
+
+        from PIL import Image as _PIL_Image
         try:
             src_obj = (_io.BytesIO(bytes(path_or_bytes)) if isinstance(path_or_bytes, (bytes, bytearray, memoryview))
                        else _resolve(path_or_bytes))
             with _PIL_Image.open(src_obj) as src:
                 frames = getattr(src, "n_frames", 1)
                 if frames > 1 and getattr(src, "format", "") == "GIF":
-                    fw, fh = src.size
-                    img = image(fw * frames, fh)
+                    parts = []
                     for fi in range(frames):
                         src.seek(fi)
-                        img._stamp(src.convert("RGBA"), fi * fw, 0)
+                        parts.append(np.asarray(src.convert("RGBA"), dtype=np.uint8))
+                    img = image(1, 1, _view=np.ascontiguousarray(np.concatenate(parts, axis=1)))
                     img._gif_frames = frames
                     return img
                 rgba = src.convert("RGBA")
                 if width and height:
                     rgba = rgba.resize((int(width), int(height)))
-                img = image(rgba.width, rgba.height)
-                img._stamp(rgba, 0, 0)
-                return img
+                return image(1, 1, _view=np.array(rgba, dtype=np.uint8))
         except Exception as e:  # noqa: BLE001
             if isinstance(path_or_bytes, str):
                 raise OSError(f"image.load: cannot open {path_or_bytes}: {e}") from None
             raise
 
-    def _stamp(self, rgba, ox, oy):
-        raw = rgba.tobytes()
-        w, h = rgba.width, rgba.height
-        for y in range(min(h, self._h - oy)):
-            row = self._rows[y + oy + self._oy]
-            base = y * w * 4
-            for x in range(min(w, self._w - ox)):
-                i = base + x * 4
-                a = raw[i + 3]
-                row[ox + x + self._ox] = _enc((raw[i] << 16) | (raw[i + 1] << 8) | raw[i + 2], a)
-
     def load_into(self, path_or_bytes):
-        src = image.load(path_or_bytes)
-        self.blit(src, vec2(0, 0))
+        self.blit(image.load(path_or_bytes), vec2(0, 0))
 
     @staticmethod
     def qr(text, ecc=1, border=4):
@@ -1628,19 +1655,18 @@ class image:
         q = qrcode.QRCode(border=border, error_correction=[1, 0, 3, 2][max(0, min(3, ecc))])
         q.add_data(text)
         q.make(fit=True)
-        m = q.get_matrix()
-        img = image(len(m[0]), len(m))
-        for y, row in enumerate(m):
-            img._rows[y] = [0x000000 if v else 0xFFFFFF for v in row]
-        return img
+        m = np.array(q.get_matrix(), dtype=bool)
+        arr = np.full(m.shape + (4,), 255, np.uint8)
+        arr[m, :3] = 0
+        return image(1, 1, _view=arr)
 
     def window(self, *args):
         x, y, w, h, _ = _xywh(args)
         x, y = int(x), int(y)
         x0, y0 = max(0, x), max(0, y)
-        w = max(0, min(int(w) - (x0 - x), self._w - x0))
-        h = max(0, min(int(h) - (y0 - y), self._h - y0))
-        v = image(w, h, _view=(self, self._ox + x0, self._oy + y0))
+        w = max(0, min(int(w) - (x0 - x), self.width - x0))
+        h = max(0, min(int(h) - (y0 - y), self.height - y0))
+        v = image(w, h, _view=self._arr[y0:y0 + h, x0:x0 + w])
         v.font = self._font
         v.pen = self._pen
         v.antialias = self.antialias
@@ -1651,111 +1677,110 @@ class image:
             return spritesheet(self, self._gif_frames, 1)
         return spritesheet(self, cols, rows)
 
-    # ── filters (rewrite pixels in place) ────────────────────────────
-    def _map(self, fn):
-        for y in range(self._h):
-            row = self._rows[y + self._oy]
-            for x in range(self._w):
-                v = row[x + self._ox]
-                if v >= 0:
-                    r, g, b = fn((v >> 16) & 255, (v >> 8) & 255, v & 255)
-                    row[x + self._ox] = (_c8(r) << 16) | (_c8(g) << 8) | _c8(b)
+    # ── filters (rewrite pixels in place, inside the clip) ───────────
+    def _write_clip(self, new):
+        x0, y0, x1, y1 = self._clip
+        self._arr[y0:y1, x0:x1] = new[y0:y1, x0:x1]
+
+    def _filter(self, kind, **params):
+        saved = self._pen, self._alpha
+        self._alpha = 255
+        self.pen = _Brush(kind, **params)
+        try:
+            self.rectangle(0, 0, self.width, self.height)
+        finally:
+            self._pen, self._alpha = saved
+            self._sync_pen()
 
     def blur(self, radius=1, strength=1.0):
-        r = max(1, int(radius))
-        w, h = self._w, self._h
-        if w == 0 or h == 0:
-            return
-        src = [[self._rows[y + self._oy][x + self._ox] for x in range(w)] for y in range(h)]
+        r = float(radius) * float(strength)
+        if r > 0:
+            self._write_clip(fx.gaussian(self._arr, r))
 
-        def chan(v, s):
-            return 0 if v < 0 else (v >> s) & 255
+    def bloom(self, threshold=180, intensity=150, radius=4.0, strength=1.0):
+        self._write_clip(fx.bloom(self._arr, threshold, intensity, radius, strength))
 
-        for passes in ((1, 0), (0, 1)):
-            out = [[0] * w for _ in range(h)]
-            for y in range(h):
-                for x in range(w):
-                    acc = [0, 0, 0]
-                    n = 0
-                    for k in range(-r, r + 1):
-                        xx, yy = x + k * passes[0], y + k * passes[1]
-                        if 0 <= xx < w and 0 <= yy < h:
-                            v = src[yy][xx]
-                            acc[0] += chan(v, 16)
-                            acc[1] += chan(v, 8)
-                            acc[2] += chan(v, 0)
-                            n += 1
-                    out[y][x] = ((acc[0] // n) << 16) | ((acc[1] // n) << 8) | (acc[2] // n)
-            src = out
-        for y in range(h):
-            self._rows[y + self._oy][self._ox:self._ox + w] = src[y]
+    def edgeglow(self, strength=220):
+        self._write_clip(fx.edgeglow(self._arr, strength))
 
-    def invert(self):
-        self._map(lambda r, g, b: (255 - r, 255 - g, 255 - b))
+    def wave(self, horizontal=4, vertical=4, strength=1.0, bilinear=False):
+        self._write_clip(fx.wave(self._arr, horizontal, vertical, strength, bilinear))
 
-    def monochrome(self):
-        self._map(lambda r, g, b: ((r * 3 + g * 6 + b) // 10,) * 3)
+    def zoom(self, strength=200):
+        self._write_clip(fx.zoom(self._arr, strength))
+
+    def dither(self):
+        self._filter("dither")
 
     def onebit(self):
-        self._map(lambda r, g, b: (255,) * 3 if (r * 3 + g * 6 + b) // 10 >= 128 else (0,) * 3)
+        self.threshold(128, color.rgb(0, 0, 0), color.rgb(255, 255, 255))
+
+    def monochrome(self):
+        self._filter("monochrome")
+
+    def invert(self):
+        self._filter("invert")
 
     def threshold(self, level, lo, hi):
-        lo, hi = _as_color(lo), _as_color(hi)
-        self._map(lambda r, g, b: (hi.r, hi.g, hi.b) if (r * 3 + g * 6 + b) // 10 >= level else (lo.r, lo.g, lo.b))
+        self._filter("threshold", level=level, lo=lo, hi=hi)
 
     def saturation(self, amount):
-        k = 1 + amount / 256
-
-        def f(r, g, b):
-            lum = (r * 3 + g * 6 + b) / 10
-            return (lum + (r - lum) * k, lum + (g - lum) * k, lum + (b - lum) * k)
-        self._map(f)
+        self._filter("saturation", amount=amount)
 
     def contrast(self, amount):
-        k = 1 + amount / 256
-        self._map(lambda r, g, b: (128 + (r - 128) * k, 128 + (g - 128) * k, 128 + (b - 128) * k))
+        self._filter("contrast", amount=amount)
 
     def duotone(self, shadow, highlight):
-        sh, hi = _as_color(shadow), _as_color(highlight)
+        self._filter("duotone", shadow=shadow, highlight=highlight)
 
-        def f(r, g, b):
-            c = sh.mix(hi, (r * 3 + g * 6 + b) // 10)
-            return (c.r, c.g, c.b)
-        self._map(f)
+    def crt(self, spacing, darkness, strength=1.0):
+        self._filter("crt", spacing=spacing, darkness=darkness, strength=int(strength * 256))
 
-    def gameboy(self):
-        greens = ((15, 56, 15), (48, 98, 48), (139, 172, 15), (155, 188, 15))
-        self._map(lambda r, g, b: greens[min(3, ((r * 3 + g * 6 + b) // 10) // 64)])
+    def grid(self, spacing, darkness, strength=1.0):
+        self._filter("grid", spacing=spacing, darkness=int(darkness * strength))
 
     def vignette(self, strength):
-        cx, cy = self._w / 2, self._h / 2
-        md = math.hypot(cx, cy) or 1
-        for y in range(self._h):
-            row = self._rows[y + self._oy]
-            for x in range(self._w):
-                v = row[x + self._ox]
-                if v >= 0:
-                    k = 1 - (math.hypot(x - cx, y - cy) / md) * strength / 255
-                    k = max(0.0, k)
-                    r, g, b = (v >> 16) & 255, (v >> 8) & 255, v & 255
-                    row[x + self._ox] = (int(r * k) << 16) | (int(g * k) << 8) | int(b * k)
+        self._filter("vignette", strength=strength)
 
-    def __getattr__(self, name):
-        # Remaining in-place filters (bloom, edgeglow, wave, zoom, dither,
-        # crt, grid, noise, glitch, oilpaint, cga, palette_dither, phosphor,
-        # synthwave, c64, nightvision, chromatic) are accepted as no-ops.
-        if name in _NOOP_FILTERS:
-            def _noop(*a, **k):
-                trace_log("badgeware", f"image.{name}{a} (not emulated)")
-            return _noop
-        raise AttributeError(f"'image' object has no attribute '{name}'")
+    def gameboy(self):
+        self._filter("palette_dither", palette=fx.GAMEBOY, strength=30)
+        self._filter("grid", spacing=2, darkness=22)
 
+    def noise(self, amount, interval=0, strength=1.0):
+        self._filter("noise", amount=int(amount * strength), interval=interval)
 
-_NOOP_FILTERS = frozenset((
-    "bloom", "edgeglow", "wave", "zoom", "dither", "crt", "grid", "noise",
-    "glitch", "oilpaint", "cga", "palette_dither", "phosphor", "synthwave",
-    "c64", "nightvision", "chromatic",
-))
+    def glitch(self, amount, strength=1.0):
+        self._filter("glitch", amount=int(amount * strength))
+
+    def oilpaint(self, radius, strength=255):
+        self._filter("oilpaint", radius=radius, strength=strength)
+
+    def cga(self):
+        self._filter("palette_dither", palette=fx.CGA, strength=16)
+        self.bloom(50, 220, 4)
+        self._filter("crt", spacing=2, darkness=70, strength=256)
+
+    def palette_dither(self, palette, strength=64):  # noqa: F811 — shadows the class name, like upstream
+        self._filter("palette_dither", palette=list(palette), strength=strength)
+
+    def phosphor(self, tint):
+        self._filter("phosphor", tint=tint)
+        self._filter("crt", spacing=2, darkness=50, strength=256)
+        self.bloom(35, 420, 7)
+
+    def synthwave(self):
+        self._filter("palette_dither", palette=fx.SYNTHWAVE, strength=20)
+        self.bloom(100, 320, 6)
+
+    def c64(self):
+        self._filter("saturation", amount=280)
+        self._filter("palette_dither", palette=fx.C64, strength=40)
+
+    def nightvision(self):
+        self._filter("nightvision")
+
+    def chromatic(self, offset, strength=1.0):
+        self._filter("chromatic", offset=int(offset * strength))
 
 
 def _c8(v):
@@ -1929,40 +1954,26 @@ class _Display:
         if scr is None or pg is None:
             return
         nw, nh = self._native
-        out = pg._buffer
-        src = scr._rows
+        arr = scr._arr
         sw, sh = scr.width, scr.height
-
-        def px(v):
-            return v if v >= 0 else _over(0, v) if v != _TRANSPARENT else 0
-
-        if sw == nw and sh == nh:
-            for y in range(nh):
-                row = src[y]
-                out[y][:] = [v if v >= 0 else px(v) for v in row]
+        # composite over black (the panel has no alpha)
+        a = arr[..., 3:4].astype(np.uint32)
+        rgb = arr[..., :3].astype(np.uint32)
+        if a.min() < 255:
+            rgb = rgb * a // 255
+        if (sw, sh) == (nw, nh):
+            pass
         elif sw * 2 == nw and sh * 2 == nh:
-            for y in range(sh):
-                row = [px(v) for v in src[y]]
-                dbl = [v for v in row for _ in (0, 1)]
-                out[2 * y][:] = dbl
-                out[2 * y + 1][:] = list(dbl)
+            rgb = np.repeat(np.repeat(rgb, 2, 0), 2, 1)
+        elif sw % nw == 0 and sh % nh == 0:
+            fy, fx_ = sh // nh, sw // nw
+            rgb = rgb.reshape(nh, fy, nw, fx_, 3).mean((1, 3)).astype(np.uint32)
         else:
-            fx, fy = sw / nw, sh / nh
-            kx, ky = max(1, int(fx)), max(1, int(fy))
-            for y in range(nh):
-                orow = out[y]
-                for x in range(nw):
-                    r = g = b = n = 0
-                    by, bx = int(y * fy), int(x * fx)
-                    for yy in range(by, min(sh, by + ky)):
-                        srow = src[yy]
-                        for xx in range(bx, min(sw, bx + kx)):
-                            v = px(srow[xx])
-                            r += (v >> 16) & 255
-                            g += (v >> 8) & 255
-                            b += v & 255
-                            n += 1
-                    orow[x] = ((r // n) << 16) | ((g // n) << 8) | (b // n) if n else 0
+            ys = np.arange(nh) * sh // nh
+            xs = np.arange(nw) * sw // nw
+            rgb = rgb[ys][:, xs]
+        packed = (rgb[..., 0] << 16) | (rgb[..., 1] << 8) | rgb[..., 2]
+        pg._buffer = packed.tolist()
         pg.update()
 
     def set_backlight(self, value):
@@ -2278,6 +2289,95 @@ def launch(path):
                 sys.path.pop(0)
 
 
+# ── MicroPython import semantics ─────────────────────────────────────
+# Badgeware apps rely on two MicroPython behaviours CPython lacks:
+#   * `__import__("/system/apps/foo/bar")` imports a module by path;
+#   * a package's `__path__` is a *string* ("/system/apps/foo/pkg"), so
+#     apps do `os.listdir(__path__)` and `__path__ + "/" + name`.
+# `_MicroPythonFinder` (installed by install_badgeware) provides both.
+
+class _MPPath(str):
+    """A package `__path__` that is the device path as a string but
+    iterates as the host directory, so CPython can still import
+    submodules from it."""
+
+    def __new__(cls, device_path, host_path):
+        obj = str.__new__(cls, device_path)
+        obj._host = host_path
+        return obj
+
+    def __iter__(self):
+        return iter([self._host])
+
+    def __len__(self):  # importlib treats __path__ as a sequence
+        return 1
+
+
+def _device_path(host_dir):
+    """Map a host directory back to its /system/... device path."""
+    from emulator.mocks import _user_apps_root
+    host_dir = os.path.realpath(host_dir)
+    repo = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    roots = [os.path.join(repo, "apps")]
+    if _user_apps_root:
+        roots.insert(0, os.path.realpath(_user_apps_root))
+    roots += [os.path.join(repo, "vendor", b, "firmware", "apps")
+              for b in ("tufty2350", "badger2350", "blinky2350")]
+    for root in roots:
+        if host_dir == root or host_dir.startswith(root + os.sep):
+            return "/system/apps" + host_dir[len(root):].replace(os.sep, "/")
+    return None
+
+
+class _MPLoader:
+    def __init__(self, loader, device_path, host_path):
+        self._loader, self._dev, self._host = loader, device_path, host_path
+
+    def create_module(self, spec):
+        return self._loader.create_module(spec)
+
+    def exec_module(self, module):
+        module.__path__ = _MPPath(self._dev, self._host)
+        self._loader.exec_module(module)
+
+
+class _MicroPythonFinder:
+    """sys.meta_path finder for slash-path imports and str `__path__`."""
+
+    def find_spec(self, fullname, path=None, target=None):
+        import importlib.machinery
+        import importlib.util
+
+        if "/" in fullname:
+            # _translate_path only maps paths that exist, so resolve the
+            # concrete file names rather than the bare module path.
+            py = _resolve(fullname + ".py")
+            if py != fullname + ".py" or not fullname.startswith("/system"):
+                if os.path.isfile(py):
+                    return importlib.util.spec_from_file_location(fullname, py)
+            init = _resolve(fullname + "/__init__.py")
+            local = os.path.dirname(init)
+            if init != fullname + "/__init__.py" and os.path.isfile(init):
+                spec = importlib.util.spec_from_file_location(fullname, init, submodule_search_locations=[local])
+                spec.loader = _MPLoader(spec.loader, fullname, local)
+                return spec
+            return None
+        spec = importlib.machinery.PathFinder.find_spec(fullname, path)
+        if spec is None or not spec.submodule_search_locations or not spec.origin:
+            return spec
+        host = os.path.dirname(spec.origin)
+        dev = _device_path(host)
+        if dev is not None and spec.loader is not None:
+            spec.loader = _MPLoader(spec.loader, dev, host)
+        return spec
+
+
+def _install_import_hook():
+    import sys
+    if not any(isinstance(f, _MicroPythonFinder) for f in sys.meta_path):
+        sys.meta_path.insert(0, _MicroPythonFinder())
+
+
 def reset():
     get_state()["running"] = False
 
@@ -2399,8 +2499,12 @@ def install_badgeware():
     set_palette_variant(tufty=(model == "tufty"))
     pg = PicoGraphics(display=DISPLAY_TUFTY_2350, width=width, height=height)
     badge._model = model
-    badge.default_pen = color.white
-    badge.default_clear = None
+    # Upstream boot defaults (badgeware/__init__.py): run() clears every
+    # frame with default_clear. Badger's e-ink is black on white.
+    if model == "badger":
+        badge.default_pen, badge.default_clear = color.black, color.white
+    else:
+        badge.default_pen, badge.default_clear = color.white, color.black
     display._ss = 1
 
     w, h = (width // 2, height // 2) if model == "tufty" else (width, height)
@@ -2448,6 +2552,8 @@ def install_badgeware():
                   "pixel_font", "vector_font", "palette", "spritesheet", "algorithm", "tween"):
         if not hasattr(_pv_mod, _name):
             setattr(_pv_mod, _name, g[_name])
+
+    _install_import_hook()
 
     # `micropython` is a real module on-device.
     import micropython as _micropython_mod  # type: ignore

@@ -6,6 +6,20 @@ from emulator import get_state
 from emulator.devices.base import BaseDevice
 
 
+def _notify_gpio_listeners(pin: int, level: int):
+    """Tell GPIO-level mocks (e.g. the gpiod mock) that a button line changed.
+
+    Listeners are callables ``(pin, level)`` registered in
+    ``state["gpio_listeners"]``; ``level`` is the physical line level
+    (buttons are active-low, so pressed = 0).
+    """
+    for listener in list(get_state().get("gpio_listeners", ())):
+        try:
+            listener(pin, level)
+        except Exception as e:  # never let a listener break input handling
+            print(f"[buttons] GPIO listener error: {e}")
+
+
 class ButtonManager:
     """Manages keyboard to button mapping."""
 
@@ -58,6 +72,7 @@ class ButtonManager:
             pin_obj = Pin.get_pin(pin)
             if pin_obj:
                 pin_obj._trigger_irq(0)
+        _notify_gpio_listeners(pin, 0)
 
     def _release_button(self, pin: int):
         """Release a button by pin number."""
@@ -71,6 +86,7 @@ class ButtonManager:
             pin_obj = Pin.get_pin(pin)
             if pin_obj:
                 pin_obj._trigger_irq(1)
+        _notify_gpio_listeners(pin, 1)
 
     def is_pressed(self, pin: int) -> bool:
         """Check if button is pressed by pin."""

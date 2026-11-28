@@ -3,5 +3,6 @@ pillow>=12.3.0
 requests>=2.34.0
 watchdog>=6.0.0
 svgelements>=1.9.6
+qrcode>=8.0
 numpy>=2.2.0
 pytest>=9.0.0

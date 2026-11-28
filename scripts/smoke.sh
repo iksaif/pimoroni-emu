@@ -4,6 +4,7 @@
 #   scripts/smoke.sh                # run all apps + summary
 #   scripts/smoke.sh menu           # run only a specific upstream app
 #   scripts/smoke.sh menu --autosave # save frames to /tmp/smoke_frames/<app>/
+#   PYTHON=.venv/bin/python scripts/smoke.sh   # use another interpreter
 #
 # Reports OK / FAIL per app and (with --autosave) shows the unique colors
 # present in the last rendered frame so you can spot "all-black" regressions.
@@ -57,7 +58,7 @@ for app in "${apps[@]}"; do
         mkdir -p "$OUT/$app"
         autosave_args="--autosave $OUT/$app"
     fi
-    output=$(timeout 8 python -m emulator --device "$DEVICE" --headless --max-frames 3 $autosave_args "$app_path" 2>&1)
+    output=$(timeout 8 "${PYTHON:-python}" -m emulator --device "$DEVICE" --headless --max-frames 3 $autosave_args "$app_path" 2>&1)
     # E-ink apps in FAST_UPDATE|NON_BLOCKING mode legitimately stop
     # refreshing once nothing has changed (matches real hardware) — with
     # no button input in headless mode they never reach max_frames, so an

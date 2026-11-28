@@ -11,6 +11,20 @@ from typing import List, Tuple
 
 from emulator.devices.base import BaseDevice, ButtonConfig
 
+
+def _impression_buttons(sw_c: int = 16) -> List[ButtonConfig]:
+    """The four side buttons on Inky Impression HATs (BCM GPIO numbers).
+
+    A/B/C/D are on GPIO5/6/16/24 (button C moves to GPIO25 on the 13.3"
+    because GPIO16 is used by the display). Read them with ``gpiod``.
+    """
+    return [
+        ButtonConfig(name="A", key="a", pin=5),
+        ButtonConfig(name="B", key="b", pin=6),
+        ButtonConfig(name="C", key="c", pin=sw_c),
+        ButtonConfig(name="D", key="d", pin=24),
+    ]
+
 # --- Inky pHAT (small, Pi Zero form factor) ---
 
 @dataclass
@@ -122,8 +136,8 @@ class InkyImpression73Device(BaseDevice):
     color_depth: int = 4  # 7 colors
     is_color: bool = True
 
-    # No physical buttons (Raspberry Pi HAT)
-    buttons: List[ButtonConfig] = field(default_factory=list)
+    # Four side buttons, read via gpiod
+    buttons: List[ButtonConfig] = field(default_factory=_impression_buttons)
 
     # No touch
     has_touch: bool = False
@@ -174,7 +188,7 @@ class InkyImpression73SpectraDevice(BaseDevice):
     color_depth: int = 4
     is_color: bool = True
 
-    buttons: List[ButtonConfig] = field(default_factory=list)
+    buttons: List[ButtonConfig] = field(default_factory=_impression_buttons)
     has_touch: bool = False
     has_wifi: bool = True
     num_rgb_leds: int = 0
@@ -211,7 +225,7 @@ class InkyImpression57Device(BaseDevice):
     color_depth: int = 4
     is_color: bool = True
 
-    buttons: List[ButtonConfig] = field(default_factory=list)
+    buttons: List[ButtonConfig] = field(default_factory=_impression_buttons)
     has_touch: bool = False
     has_wifi: bool = True
     num_rgb_leds: int = 0
@@ -248,7 +262,7 @@ class InkyImpression40Device(BaseDevice):
     color_depth: int = 4
     is_color: bool = True
 
-    buttons: List[ButtonConfig] = field(default_factory=list)
+    buttons: List[ButtonConfig] = field(default_factory=_impression_buttons)
     has_touch: bool = False
     has_wifi: bool = True
     num_rgb_leds: int = 0
@@ -285,7 +299,7 @@ class InkyImpression40SpectraDevice(BaseDevice):
     color_depth: int = 4
     is_color: bool = True
 
-    buttons: List[ButtonConfig] = field(default_factory=list)
+    buttons: List[ButtonConfig] = field(default_factory=_impression_buttons)
     has_touch: bool = False
     has_wifi: bool = True
     num_rgb_leds: int = 0
@@ -322,7 +336,7 @@ class InkyImpression133Device(BaseDevice):
     color_depth: int = 4
     is_color: bool = True
 
-    buttons: List[ButtonConfig] = field(default_factory=list)
+    buttons: List[ButtonConfig] = field(default_factory=lambda: _impression_buttons(sw_c=25))
     has_touch: bool = False
     has_wifi: bool = True
     num_rgb_leds: int = 0
