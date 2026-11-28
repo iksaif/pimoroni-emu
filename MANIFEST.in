@@ -4,3 +4,4 @@ recursive-include emulator *.py
 recursive-exclude vendor *
 recursive-exclude tests *
 recursive-exclude apps *
+include CHANGELOG.md

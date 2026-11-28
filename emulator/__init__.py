@@ -10,7 +10,12 @@ Usage:
     python -m emulator --device presto --headless apps/presto/app.py
 """
 
-__version__ = "0.1.0"
+try:
+    from importlib.metadata import PackageNotFoundError, version
+
+    __version__ = version("pimoroni-emulator")
+except PackageNotFoundError:  # running from a source checkout
+    __version__ = "0.7.0"
 
 # Global state accessible to mocks
 _emulator_state = {
