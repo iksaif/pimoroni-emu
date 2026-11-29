@@ -155,8 +155,14 @@ class PicoGraphics:
         else:
             self._width, self._height = size
 
-        # Initialize framebuffer (RGB888 internally for simplicity)
-        self._buffer = [[0] * self._width for _ in range(self._height)]
+        # Initialize framebuffer (RGB888 internally for simplicity).
+        # One buffer per layer; drawing goes to the current layer and
+        # update() composites them like the Presto ST7701 driver does.
+        self._layer_count = max(1, int(layers or 1))
+        self._layers = [[[0] * self._width for _ in range(self._height)]
+                        for _ in range(self._layer_count)]
+        self._current_layer = 0
+        self._buffer = self._layers[0]
         self._current_pen = 0xFFFFFF  # White default
         self._clip = (0, 0, self._width, self._height)
 
@@ -241,10 +247,11 @@ class PicoGraphics:
 
     # Drawing primitives
     def clear(self):
-        """Fill display with current pen color."""
-        for y in range(self._height):
-            for x in range(self._width):
-                self._buffer[y][x] = self._current_pen
+        """Fill the clip region of the current layer with the current pen."""
+        x0, y0, x1, y1 = self._clip
+        fill = [self._current_pen] * (x1 - x0)
+        for y in range(y0, y1):
+            self._buffer[y][x0:x1] = fill
 
     def pixel(self, x: int, y: int):
         """Draw a single pixel."""
@@ -403,6 +410,7 @@ class PicoGraphics:
 
             # Draw the character
             self._draw_char_bitmap(columns, char_width, cx, y, scale)
+            self._draw_accent(char, cx, y, scale)
             cx += (char_width + spacing) * scale
 
         return cx - x
@@ -430,6 +438,13 @@ class PicoGraphics:
                             py = y + row * scale + sy
                             self.pixel(px, py)
 
+    def _draw_accent(self, char: str, x: int, y: int, scale: int):
+        """Draw the diacritic of an accented letter (é, à, ç...) like the firmware."""
+        for col, row in self._font.get_accent_pixels(char):
+            for sy in range(scale):
+                for sx in range(scale):
+                    self.pixel(x + col * scale + sx, y + row * scale + sy)
+
     def character(self, char: int, x: int, y: int, scale: float = None):
         """Draw a single character by ASCII code (scale defaults to 2, may be a float)."""
         if scale is None:
@@ -438,7 +453,9 @@ class PicoGraphics:
             return
 
         columns, width = self._font.get_char_data(chr(char))
-        self._draw_char_bitmap(columns, width, x, y, int(scale) if scale >= 1 else 1)
+        scale = int(scale) if scale >= 1 else 1
+        self._draw_char_bitmap(columns, width, x, y, scale)
+        self._draw_accent(chr(char), x, y, scale)
 
     def measure_text(self, text: str, scale: float = 1.0, spacing: int = 1) -> int:
         """Measure text width without drawing."""
@@ -465,7 +482,7 @@ class PicoGraphics:
         # Notify display renderer
         display = get_display()
         if display:
-            display.render(self._buffer)
+            display.render(self._composite())
 
         state["frame_count"] = state.get("frame_count", 0) + 1
 
@@ -483,7 +500,10 @@ class PicoGraphics:
     # Layer support (for devices with multiple layers)
     def set_layer(self, layer: int):
         """Set current drawing layer."""
+        layer = max(0, min(self._layer_count - 1, int(layer)))
+        self._layers[self._current_layer] = self._buffer
         self._current_layer = layer
+        self._buffer = self._layers[layer]
         state = get_state()
         if state.get("trace"):
             print(f"[PicoGraphics] set_layer({layer})")
@@ -581,9 +601,22 @@ class PicoGraphics:
             self._clip[1] <= y < self._clip[3]
         )
 
+    def _composite(self) -> List[List[int]]:
+        """Flatten the layers like the Presto driver: on upper layers a pixel
+        whose RGB565 value is 0 (pure black) is transparent."""
+        if self._layer_count == 1:
+            return self._buffer
+        self._layers[self._current_layer] = self._buffer
+        out = [row[:] for row in self._layers[0]]
+        for layer in self._layers[1:]:
+            for y, top in enumerate(layer):
+                if any(v & 0xF8FCF8 for v in top):
+                    out[y] = [t if t & 0xF8FCF8 else b for t, b in zip(top, out[y])]
+        return out
+
     def get_buffer(self) -> List[List[int]]:
-        """Get raw framebuffer (for testing/emulator use)."""
-        return self._buffer
+        """Get the displayed framebuffer (layers composited)."""
+        return self._composite()
 
 
 # Convenience function

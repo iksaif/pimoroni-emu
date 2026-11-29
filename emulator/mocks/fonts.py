@@ -131,10 +131,10 @@ BITMAP6_DATA = [
 
 
 
-# Unicode → ASCII transliteration for characters outside bitmap font range.
-# The upstream Pimoroni firmware fonts only cover ASCII 32-126, so on real
-# hardware these characters would not render either.  We transliterate to
-# the closest ASCII equivalent so text stays readable in the emulator.
+# Unicode → ASCII base glyph for characters outside the bitmap font range.
+# Like the firmware, accented Latin-1 letters are drawn as their ASCII base
+# letter plus a diacritic mark (see _ACCENTS below); the other entries are
+# plain transliterations so text stays readable in the emulator.
 _UNICODE_TO_ASCII = {
     # Latin-1 Supplement accented vowels
     0xC0: 'A', 0xC1: 'A', 0xC2: 'A', 0xC3: 'A', 0xC4: 'A', 0xC5: 'A',  # À-Å
@@ -167,6 +167,40 @@ _UNICODE_TO_ASCII = {
 }
 
 
+# Diacritic marks, drawn on top of the base ASCII glyph the way the firmware's
+# bitmap text renderer does (see unicode_sorta.hpp upstream). Each mark is a
+# list of (column, row) pixels; row 0 is the top row of the mark.
+_ACCENT_MARKS = {
+    "grave": [(2, 0), (3, 1)],
+    "acute": [(2, 1), (3, 0)],
+    "circumflex": [(1, 1), (2, 0), (3, 1)],
+    "tilde": [(1, 0), (2, 1), (3, 0), (4, 1)],
+    "diaeresis": [(1, 0), (3, 0)],
+    "ring": [(1, 1), (2, 0), (2, 2), (3, 1)],
+    "cedilla": [(2, 0), (3, 1), (2, 2)],
+}
+
+# Row (relative to the glyph top) where the mark's top row lands. Marks sit
+# higher above capitals than above lowercase letters; the cedilla hangs below.
+_ACCENT_ROW_LOWER = -2
+_ACCENT_ROW_UPPER = -4
+_CEDILLA_ROW = 6
+
+# Accented Latin-1 letters -> accent mark (base letter comes from _UNICODE_TO_ASCII)
+_ACCENTS = {}
+for _chars, _mark in (
+    ("ÀÈÌÒÙàèìòù", "grave"),
+    ("ÁÉÍÓÚÝáéíóúý", "acute"),
+    ("ÂÊÎÔÛâêîôû", "circumflex"),
+    ("ÃÑÕãñõ", "tilde"),
+    ("ÄËÏÖÜäëïöüÿ", "diaeresis"),
+    ("Åå", "ring"),
+    ("Çç", "cedilla"),
+):
+    for _c in _chars:
+        _ACCENTS[ord(_c)] = _mark
+
+
 class BitmapFont:
     """Pimoroni-compatible bitmap font."""
 
@@ -186,6 +220,8 @@ class BitmapFont:
             Tuple of (column_bytes, width)
         """
         code = ord(char)
+        if code == 0xB0:  # ° : the firmware fonts have an extra degree glyph
+            return ([0x02, 0x05, 0x02] + [0] * (self.max_width - 3), 3)
         if code < self.first_char or code >= self.first_char + len(self.widths):
             # Try transliterating accented/extended characters to ASCII
             ascii_char = _UNICODE_TO_ASCII.get(code)
@@ -201,6 +237,26 @@ class BitmapFont:
         # Get the bitmap columns for this character
         columns = self.data[offset:offset + self.max_width]
         return (columns, width)
+
+    def get_accent_pixels(self, char: str) -> List[Tuple[int, int]]:
+        """Pixels (column, row) of the diacritic for an accented letter.
+
+        Rows are relative to the top of the glyph and can be negative (marks
+        are drawn above the text line, like on the device). Returns [] for
+        characters without an accent.
+        """
+        mark = _ACCENTS.get(ord(char))
+        if not mark:
+            return []
+        base = _UNICODE_TO_ASCII.get(ord(char), char)
+        _, width = self.get_char_data(base)
+        if mark == "cedilla":
+            top = _CEDILLA_ROW
+        elif base.islower():
+            top = _ACCENT_ROW_LOWER
+        else:
+            top = _ACCENT_ROW_UPPER
+        return [(col, top + row) for col, row in _ACCENT_MARKS[mark] if col < width]
 
     def measure_text(self, text: str, spacing: int = 1) -> int:
         """Measure the width of text in pixels."""

@@ -57,9 +57,13 @@ class Presto:
         self._leds = [(0, 0, 0)] * NUM_LEDS
 
         # Create display
+        # Like upstream presto.py: 2 layers by default, 1 in full resolution
+        if layers is None:
+            layers = 1 if full_res else 2
         self.display = PicoGraphics(
             display=DISPLAY_PRESTO_FULL_RES if full_res else DISPLAY_PRESTO,
             pen_type=PEN_RGB565,
+            layers=layers,
         )
         self.width, self.height = self.display.get_bounds()
 
