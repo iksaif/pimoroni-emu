@@ -5,7 +5,7 @@ les valeurs via le module (env.SNOW, env.LIGHT...) pour avoir la dernière.
 """
 import math
 
-from .astro import altaz, julian, moon_spans, sky_xy, sun_and_moon, update_sky_points
+from .astro import altaz, days_j2000, moon_spans, sky_xy, sun_and_moon, update_sky_points
 from .colors import BAR
 from .core import mix, pen
 from .dates import paris_offset
@@ -26,7 +26,10 @@ MOON_LIT = 1.0
 MOON_WAXING = True
 SUN_ALT = 0.0
 MOON_ALT = 0.0
-HORIZON_GLOW = None   # (x, [3 couleurs]) au lever / coucher
+HORIZON_GLOW = None   # (x, [6 couleurs]) au lever / coucher
+# Halo du lever / coucher : anneaux du plus large (presque le ciel) au plus vif
+GLOW_RINGS = ((118, 44), (98, 36), (80, 29), (63, 22), (47, 16), (32, 11))
+GLOW_Y = 140          # centre des anneaux (derrière les montagnes)
 VEIL = 0.0          # 0 = ciel dégagé, ~0.85 = soleil/lune à peine devinés
 LIGHT = 0.0        # 0 = nuit noire, 1 = plein jour
 GOLDEN = 0.0       # lueur dorée du lever / coucher de soleil
@@ -47,7 +50,7 @@ def update_env(y, m, d, hour, minute):
     global MOON_ALT, VEIL, HORIZON_GLOW
     hours_utc = hour + minute / 60 - paris_offset(y, m, d)
     (sun_alt, sun_az), (moon_alt, moon_az), MOON_LIT, MOON_WAXING = sun_and_moon(y, m, d, hours_utc)
-    n = julian(y, m, d, hours_utc) - 2451545.0
+    n = days_j2000(y, m, d, hours_utc)
     if sky_fresh():
         # plus précis que notre calcul simplifié (surtout pour la lune)
         if "Sun" in sky_bodies:
@@ -140,23 +143,25 @@ def update_env(y, m, d, hour, minute):
     CLOUD_PEN = pen(*cl)
     CLOUD_SHADE = pen(*mix(mix(cl, (0, 0, 20), 0.22), (175, 95, 140), warm * 0.4))
     # grande lueur chaude sur l'horizon, du côté du soleil
+    def sky_at(y):
+        f = y / 190
+        return mix(top, mid, f / 0.6) if f < 0.6 else mix(mid, low, (f - 0.6) / 0.4)
+
     HORIZON_GLOW = None
     if warm > 0.15 and -9 < sun_alt < 8:
         gx = int(120 + ((sun_az - 180 + 180) % 360 - 180) * 1.05)
         gx = max(-20, min(260, gx))
-        HORIZON_GLOW = (gx, [pen(*mix(low, horizon, k * warm)) for k in (0.35, 0.6, 0.85)])
+        # chaque anneau part de la couleur du ciel à la hauteur de son bord : il s'y fond
+        HORIZON_GLOW = (gx, [pen(*mix(sky_at(GLOW_Y - ry), horizon, k * warm))
+                             for (rx, ry), k in zip(GLOW_RINGS, (0.14, 0.28, 0.42, 0.56, 0.71, 0.86))])
     SUN_POS = sky_xy(sun_alt, sun_az)
     MOON_POS = sky_xy(moon_alt, moon_az)
-
-    def sky_at(pos):
-        f = (pos[1] if pos else 80) / 190
-        return mix(top, mid, f / 0.6) if f < 0.6 else mix(mid, low, (f - 0.6) / 0.4)
     # Derrière les nuages, le soleil et la lune se fondent dans la couleur du ciel
-    sc = sky_at(SUN_POS)
+    sc = sky_at(SUN_POS[1] if SUN_POS else 80)
     sun = mix((255, 242, 175), (255, 150, 60), max(golden, twilight))
     SUN_CORE = pen(*mix(sun, sc, VEIL * 0.7))
     SUN_GLOW = pen(*mix(mix(sun, sc, 0.55), sc, VEIL * 0.6))
-    mc = sky_at(MOON_POS)
+    mc = sky_at(MOON_POS[1] if MOON_POS else 80)
     moon = mix((250, 240, 200), (226, 232, 244), light)
     MOON_PEN = pen(*mix(moon, mc, VEIL * 0.65))
     MOON_CRATER = pen(*mix(mix((220, 210, 175), (200, 208, 228), light), mc, VEIL * 0.65))

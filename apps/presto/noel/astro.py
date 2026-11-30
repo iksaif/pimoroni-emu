@@ -14,18 +14,35 @@ from .net import sky_bodies, sky_fresh
 RAD = math.pi / 180
 
 
-def julian(y, m, d, hours_utc):
+def days_j2000(y, m, d, hours_utc):
+    """Jours écoulés depuis le 1er janvier 2000 à midi (UTC), fraction comprise.
+
+    Attention : MicroPython calcule en flottants 32 bits (~7 chiffres). Le jour
+    julien (~2 461 000) n'y est précis qu'au quart de jour près (6 heures !) :
+    on compte donc les jours en entiers exacts, et on n'ajoute la fraction de
+    jour qu'à la fin, sur un petit nombre (~9 800, précis à la minute).
+    """
     if m <= 2:
         y -= 1
         m += 12
     a = y // 100
     b = 2 - a + a // 4
-    return int(365.25 * (y + 4716)) + int(30.6001 * (m + 1)) + d + b - 1524.5 + hours_utc / 24
+    days = (36525 * (y + 4716)) // 100 + (306001 * (m + 1)) // 10000 + d + b - 1524 - 2451545
+    return days + (hours_utc / 24 - 0.5)
+
+
+def sidereal_deg(n):
+    """Heure sidérale de Greenwich (degrés) pour n jours depuis J2000.
+
+    360,98...° par jour : on sépare les jours entiers (qui ne comptent que pour
+    0,9856° chacun) de la fraction de jour, pour garder la précision en 32 bits.
+    """
+    whole = int(n // 1)
+    return (280.46061837 + 0.98564736629 * whole + 360.98564736629 * (n - whole)) % 360
 
 
 def altaz(ra, dec, n):
-    gmst = (280.46061837 + 360.98564736629 * n) % 360
-    ha = (gmst + config.LONGITUDE - ra / RAD) * RAD
+    ha = (sidereal_deg(n) + config.LONGITUDE - ra / RAD) * RAD
     sl, cl = math.sin(config.LATITUDE * RAD), math.cos(config.LATITUDE * RAD)
     alt = math.asin(sl * math.sin(dec) + cl * math.cos(dec) * math.cos(ha))
     az = math.atan2(-math.cos(dec) * math.sin(ha), math.sin(dec) * cl - math.cos(dec) * math.cos(ha) * sl)
@@ -34,7 +51,7 @@ def altaz(ra, dec, n):
 
 def sun_and_moon(y, m, d, hours_utc):
     """((hauteur, azimut) du soleil, idem lune, fraction éclairée, croissante ?)"""
-    n = julian(y, m, d, hours_utc) - 2451545.0
+    n = days_j2000(y, m, d, hours_utc)
     eps = (23.439 - 0.0000004 * n) * RAD
     g = ((357.528 + 0.9856003 * n) % 360) * RAD
     ls = ((280.460 + 0.9856474 * n) % 360 + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g)) * RAD
@@ -119,8 +136,7 @@ def update_sky_points(n, light, veil):
     limit = -1.5 + 4.6 * darkness * darkness - veil * 3.5   # magnitude la plus faible visible
     pts = []
     if limit > -1.5 and STARS:
-        gmst = (280.46061837 + 360.98564736629 * n) % 360
-        lst = (gmst + config.LONGITUDE) * RAD
+        lst = (sidereal_deg(n) + config.LONGITUDE) * RAD
         sl, cl = math.sin(config.LATITUDE * RAD), math.cos(config.LATITUDE * RAD)
         for i, (ra, sd, cd, mag, tint) in enumerate(STARS):
             if mag > limit:

@@ -97,9 +97,17 @@ from noel import astro, dates, gfx
 # Saturn seen from Paris on 2026-11-28 16:25:18 UTC: 24.51 deg high, azimuth 119.82 (visibleplanets.dev)
 from noel import config
 config.LATITUDE, config.LONGITUDE = 48.8566, 2.3522
-n = astro.julian(2026, 11, 28, 16 + 25 / 60 + 18 / 3600) - 2451545.0
+n = astro.days_j2000(2026, 11, 28, 16 + 25 / 60 + 18 / 3600)
 alt, az = astro.altaz(0.5604987877 * 15 * astro.RAD, 0.84345205 * astro.RAD, n)
 assert abs(alt - 24.51) < 0.05 and abs(az - 119.82) < 0.05, (alt, az)
+
+# MicroPython on the Presto uses 32-bit floats: time must stay precise to the minute there
+import struct
+def f32(x):
+    return struct.unpack("f", struct.pack("f", x))[0]
+n = astro.days_j2000(2026, 11, 29, 15.5)
+assert abs(n) < 20000 and abs(f32(n) - n) * 1440 < 2, n
+assert abs((astro.sidereal_deg(f32(n)) - astro.sidereal_deg(n) + 180) % 360 - 180) < 0.5
 
 assert dates.days_until_christmas(2026, 11, 28) == 27
 assert dates.days_until_christmas(2026, 12, 26) == 364

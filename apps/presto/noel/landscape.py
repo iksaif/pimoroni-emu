@@ -224,8 +224,27 @@ def draw_sky(t):
         rect(0, i * band, WIDTH, band, c)
     if env.HORIZON_GLOW:
         gx, pens = env.HORIZON_GLOW
-        for (rx, ry), p in zip(((95, 34), (62, 22), (34, 12)), pens):
-            ellipse(gx, 140, rx, ry, p)
+        for (rx, ry), p in zip(env.GLOW_RINGS, pens):
+            soft_ellipse(gx, env.GLOW_Y, rx, ry, p)
+
+
+@native
+def soft_ellipse(cx, cy, rx, ry, color):
+    """Ellipse pleine au bord tramé (un pixel sur deux) : un dégradé plus doux."""
+    display.set_pen(color)
+    rect_ = display.rectangle
+    pixel = display.pixel
+    for dy in range(-ry, ry + 1):
+        y = cy + dy
+        w = int(rx * math.sqrt(max(0.0, 1 - (dy / (ry + 0.5)) ** 2)))
+        if w <= 2 or dy <= -ry + 1:
+            # haut de l'ellipse : uniquement le tramage
+            for x in range(cx - w + ((cx - w + y) & 1), cx + w + 1, 2):
+                pixel(x, y)
+            continue
+        rect_(cx - w + 3, y, 2 * w - 5, 1)
+        for x in (cx - w, cx - w + 2, cx + w - 2, cx + w):
+            pixel(x + ((x + y) & 1), y)
 
 
 # Le catalogue (etoiles.csv, à côté de l'app) donne la position fixe de chaque
