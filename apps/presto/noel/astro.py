@@ -104,27 +104,49 @@ def load_stars():
             for line in f:
                 if line.startswith("#") or not line.strip():
                     continue
-                ra, dec, mag, kelvin = line.split(",")[:4]
+                ra, dec, mag, kelvin, name, const = (line.strip().split(",") + ["", ""])[:6]
                 dec = float(dec) * RAD
-                stars.append((float(ra) * 15 * RAD, math.sin(dec), math.cos(dec), float(mag), _tint(int(kelvin))))
+                stars.append((float(ra) * 15 * RAD, math.sin(dec), math.cos(dec), float(mag), _tint(int(kelvin)),
+                              star_label(name, const) if float(mag) < 2.0 else None))
     except OSError as e:
         print("Pas de catalogue d'étoiles:", e)
     return stars
 
 
+# Noms affichés quand on touche un astre (pour les enfants : en français,
+# avec la constellation pour le retrouver dans le vrai ciel).
+FRENCH_STARS = {"Betelgeuse": "Bételgeuse", "Aldebaran": "Aldébaran", "Vega": "Véga", "Altair": "Altaïr",
+                "Regulus": "Régulus", "Antares": "Antarès", "Polaris": "L'étoile Polaire", "Spica": "L'Épi"}
+CONSTELLATIONS = {
+    "And": "Andromède", "Aql": "l'Aigle", "Aqr": "le Verseau", "Ari": "le Bélier", "Aur": "le Cocher",
+    "Boo": "le Bouvier", "CMa": "le Grand Chien", "CMi": "le Petit Chien", "CVn": "les Chiens de chasse",
+    "Cap": "le Capricorne", "Cas": "Cassiopée", "Cen": "le Centaure", "Cep": "Céphée", "Cet": "la Baleine",
+    "Col": "la Colombe", "CrB": "la Couronne", "Crv": "le Corbeau", "Cyg": "le Cygne", "Dra": "le Dragon",
+    "Eri": "l'Éridan", "Gem": "les Gémeaux", "Her": "Hercule", "Hya": "l'Hydre", "Leo": "le Lion",
+    "Lep": "le Lièvre", "Lib": "la Balance", "Lup": "le Loup", "Lyr": "la Lyre", "Oph": "Ophiuchus",
+    "Ori": "Orion", "Peg": "Pégase", "Per": "Persée", "Phe": "le Phénix", "PsA": "le Poisson austral",
+    "Pup": "la Poupe", "Sco": "le Scorpion", "Ser": "le Serpent", "Sgr": "le Sagittaire", "Tau": "le Taureau",
+    "Tri": "le Triangle", "UMa": "la Grande Ourse", "UMi": "la Petite Ourse", "Vel": "les Voiles",
+    "Vir": "la Vierge",
+}
+PLANET_NAMES = {"Venus": "Vénus", "Jupiter": "Jupiter", "Mars": "Mars", "Saturn": "Saturne", "Mercury": "Mercure"}
+
+
+def star_label(name, const):
+    """« Bételgeuse - Orion », ou juste la constellation pour une étoile sans nom."""
+    c = CONSTELLATIONS.get(const, "")
+    if not name:
+        return "Une étoile de " + c if c else None
+    return FRENCH_STARS.get(name, name) + (" - " + c if c else "")
+
+
 STARS = load_stars()
-SKY_POINTS = []     # étoiles visibles maintenant : (x, y, niveau, teinte, phase, scintillement)
+SKY_POINTS = []     # étoiles visibles : (x, y, niveau, teinte, phase, scintillement, brillante ?, nom)
 PLANET_POINTS = []  # planètes visibles : (x, y, nom, grosse ?)
 
 
-def _visible(x, y):
-    if x < 2 or x > 237 or y < 46:
-        return False
-    if x < 56 and y > 88:            # l'étoile du sapin
-        return False
-    if 134 < x < 164 and y > 102:    # la chouette sur le lampadaire
-        return False
-    return True
+def _on_screen(x, y):
+    return 2 <= x <= 237 and y >= 46
 
 
 def update_sky_points(n, light, veil):
@@ -138,7 +160,7 @@ def update_sky_points(n, light, veil):
     if limit > -1.5 and STARS:
         lst = (sidereal_deg(n) + config.LONGITUDE) * RAD
         sl, cl = math.sin(config.LATITUDE * RAD), math.cos(config.LATITUDE * RAD)
-        for i, (ra, sd, cd, mag, tint) in enumerate(STARS):
+        for i, (ra, sd, cd, mag, tint, label) in enumerate(STARS):
             if mag > limit:
                 continue
             ha = lst - ra
@@ -148,11 +170,11 @@ def update_sky_points(n, light, veil):
                 continue
             az = math.atan2(-cd * math.sin(ha), sd * cl - cd * ch * sl) / RAD
             x, y = sky_proj(math.asin(salt) / RAD, az)
-            if not _visible(x, y):
+            if not _on_screen(x, y):
                 continue
             level = min(4, 1 + int((limit - mag) * 1.6))
             twinkle = 60 if salt < 0.3 else 30           # scintille plus près de l'horizon
-            pts.append((int(x), int(y), level, tint, (i * 37) & 255, twinkle, mag < 1.0))
+            pts.append((int(x), int(y), level, tint, (i * 37) & 255, twinkle, mag < 1.0, label))
     SKY_POINTS[:] = pts
     planets = []
     if sky_fresh():
@@ -164,9 +186,30 @@ def update_sky_points(n, light, veil):
             if alt < 1:
                 continue
             x, y = sky_proj(alt, az)
-            if _visible(x, y):
+            if _on_screen(x, y):
                 planets.append((int(x), int(y), name, b[2] < -1))
     PLANET_POINTS[:] = planets
+
+
+def sky_object_at(x, y, moon_pos=None, sun_pos=None):
+    """Le nom de l'astre touché en (x, y), ou None (planètes, étoiles brillantes, lune, soleil)."""
+    if moon_pos and abs(x - moon_pos[0]) < 16 and abs(y - moon_pos[1]) < 16:
+        return "La Lune", moon_pos
+    if sun_pos and abs(x - sun_pos[0]) < 16 and abs(y - sun_pos[1]) < 16:
+        return "Le Soleil", sun_pos
+    best, best_d = None, 10 * 10                  # rayon de 10 pixels : un doigt n'est pas fin
+    for px, py, name, big in PLANET_POINTS:
+        d = (px - x) ** 2 + (py - y) ** 2
+        if d < best_d:
+            best, best_d = (PLANET_NAMES.get(name, name) + " - une planète", (px, py)), d
+    if best:
+        return best
+    for pt in SKY_POINTS:
+        if pt[7]:
+            d = (pt[0] - x) ** 2 + (pt[1] - y) ** 2
+            if d < best_d:
+                best, best_d = (pt[7], (pt[0], pt[1])), d
+    return best
 
 
 def moon_spans(lit, waxing, r=12):

@@ -21,6 +21,11 @@ NIGHT_END = 7             # …jusqu'au matin
 FPS = 20                  # images par seconde max (inutile de brûler du CPU)
 
 # ─── Progression des enfants ─────────────────────────────────────
+# True : enregistrée sur la carte microSD (si elle est là), dans STATE_FILE.
+# Sans carte, ou False : rien n'est enregistré, les cadeaux des jours passés
+# comptent comme ouverts et celui du jour est à rouvrir après un redémarrage.
+# (Jamais dans la mémoire flash du Presto : son firmware v2.0.0 gèle.)
+SAVE_PROGRESS = True
 STATE_FILE = "noel_state.json"
 
 # ─── Aperçu (pour les parents) ───────────────────────────────────

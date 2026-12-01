@@ -251,21 +251,27 @@ def soft_ellipse(cx, cy, rx, ry, color):
 # étoile ; on calcule une fois par minute où elle se trouve dans notre ciel.
 STAR_TINTS = ((185, 205, 255), (235, 240, 255), (255, 250, 225), (255, 225, 170), (255, 190, 140))
 STAR_LEVELS = [[pen(*mix(NIGHT_SKY[1], tint, k)) for k in (0.45, 0.65, 0.85, 1.0)] for tint in STAR_TINTS]
-PLANET_COLORS = {"Venus": (255, 250, 220), "Jupiter": (255, 235, 200), "Mars": (255, 140, 90),
+PLANET_COLORS = {"Venus": (255, 255, 235), "Jupiter": (255, 230, 185), "Mars": (255, 115, 55),
                  "Saturn": (240, 220, 160), "Mercury": (220, 215, 205)}
 PLANET_PENS = {k: (pen(*mix(NIGHT_SKY[1], c, 0.55)), pen(*c)) for k, c in PLANET_COLORS.items()}
 
 
 @native
-def draw_stars(t):
+def draw_stars(t, tree=False, lamp=False):
+    """Étoiles (qui scintillent) puis planètes (pastilles fixes, plus grosses et colorées).
+
+    tree / lamp : le grand sapin et le lampadaire sont dessinés, on ne passe pas devant.
+    """
     now = core.T_MS
     sin256 = SIN256
     set_pen = display.set_pen
     rect_ = display.rectangle
     pixel = display.pixel
     mx, my = env.MOON_POS if env.MOON_POS else (-99, -99)
-    for x, y, level, tint, phase, twinkle, big in SKY_POINTS:
+    for x, y, level, tint, phase, twinkle, big, label in SKY_POINTS:
         if -19 < x - mx < 19 and -19 < y - my < 19:
+            continue
+        if (tree and x < 56 and y > 88) or (lamp and 134 < x < 164 and y > 102):
             continue
         # scintillement : l'éclat varie doucement (plus fort près de l'horizon)
         lv = level + (sin256[((now >> 3) + phase * 7) & 255] * twinkle >> 14)
@@ -281,19 +287,28 @@ def draw_stars(t):
         else:
             set_pen(pens[min(3, lv - 1)])
             pixel(x, y)
-    # les planètes ne scintillent pas
+    # les planètes ne scintillent pas : une pastille ronde et colorée, avec un halo
     for x, y, name, big in PLANET_POINTS:
         if -19 < x - mx < 19 and -19 < y - my < 19:
             continue
+        if (tree and x < 56 and y > 88) or (lamp and 134 < x < 164 and y > 102):
+            continue
         halo, center = PLANET_PENS[name]
+        if name == "Saturn":                       # ses anneaux, un peu penchés
+            set_pen(halo)
+            rect_(x - 4, y, 3, 1)
+            rect_(x + 2, y - 1, 3, 1)
         set_pen(halo)
-        if big:
+        if big:                                    # Vénus, Jupiter : les plus brillantes
+            rect_(x - 1, y - 2, 3, 5)
+            rect_(x - 2, y - 1, 5, 3)
+            set_pen(center)
             rect_(x - 1, y - 1, 3, 3)
         else:
+            rect_(x - 1, y - 1, 3, 3)
+            set_pen(center)
             rect_(x - 1, y, 3, 1)
             rect_(x, y - 1, 1, 3)
-        set_pen(center)
-        pixel(x, y)
 
 
 def draw_aurora(t):

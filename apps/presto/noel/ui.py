@@ -279,6 +279,17 @@ def draw_bubble(msg, t):
         text_center(line, y + 9 + i * 20, 2, INK, shadow=False)
 
 
+def draw_sky_label(text, x, y):
+    """Petite étiquette avec le nom d'un astre touché, juste à côté de lui."""
+    w = text_w(text, 1) + 8
+    lx = max(2, min(WIDTH - w - 2, x - w // 2))
+    ly = y + 9 if y < 80 else y - 21
+    rounded(lx - 1, ly - 1, w + 2, 14, 4, OUTLINE)
+    rounded(lx, ly, w, 12, 4, CREAM)
+    display.set_pen(INK)
+    display.text(text, lx + 4, ly + 2, -1, 1)
+
+
 class Card:
     def __init__(self, day, is_new):
         self.day = day

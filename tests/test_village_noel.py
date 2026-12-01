@@ -17,7 +17,7 @@ import pytest
 APP_DIR = Path(__file__).resolve().parent.parent / "apps" / "presto"
 
 
-def make_app(tmp_path, date, hour, weather, opened=(), taps=None, save_in_preview=False):
+def make_app(tmp_path, date, hour, weather, opened=(), taps=None, save_in_preview=False, save=True):
     """Copy the app into tmp_path with a preview config; returns the entry script."""
     shutil.copy(APP_DIR / "village_noel.py", tmp_path)
     shutil.copytree(APP_DIR / "noel", tmp_path / "noel")
@@ -32,6 +32,8 @@ def make_app(tmp_path, date, hour, weather, opened=(), taps=None, save_in_previe
     s = s.replace("PREVIEW_WEATHER = None", "PREVIEW_WEATHER = %r" % weather)
     s = s.replace('STATE_FILE = "noel_state.json"', "STATE_FILE = %r" % str(state))
     s = s.replace("SKY_API = True", "SKY_API = False")      # no network in tests
+    if not save:
+        s = s.replace("SAVE_PROGRESS = True", "SAVE_PROGRESS = False")
     cfg.write_text(s)
 
     if taps:
@@ -47,8 +49,8 @@ def make_app(tmp_path, date, hour, weather, opened=(), taps=None, save_in_previe
         app.write_text(s)
     if save_in_preview:
         storage = tmp_path / "noel" / "storage.py"
-        guard = "    if config.PREVIEW_DATE:\n        return"
-        storage.write_text(storage.read_text().replace(guard, "    if False:\n        return"))
+        guard = "    if not path or config.PREVIEW_DATE:\n"
+        storage.write_text(storage.read_text().replace(guard, "    if not path:\n"))
     return tmp_path / "village_noel.py"
 
 
@@ -86,6 +88,14 @@ def test_open_present_then_read_card_and_sing(tmp_path):
     run_emulator(script, 90)
     saved = json.loads((tmp_path / "state.json").read_text())
     assert 10 in saved["opened"]
+
+
+def test_without_saving_past_days_are_open(tmp_path):
+    # SAVE_PROGRESS = False (or no microSD card): on the 10th, days 1..9 count as opened
+    taps = {20: (122, 178), 50: (120, 120)}
+    script = make_app(tmp_path, (2026, 12, 10), 11, "clair", (), taps=taps, save=False)
+    run_emulator(script, 70)
+    assert json.loads((tmp_path / "state.json").read_text())["opened"] == []      # nothing written
 
 
 def test_pure_functions(tmp_path):

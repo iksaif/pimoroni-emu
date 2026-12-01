@@ -9,7 +9,7 @@ Dessin en deux calques (le Presto les superpose tout seul) :
 import math
 import time
 
-from . import config, core, env, leds, sound
+from . import astro, config, core, env, leds, sound, storage
 from .colors import BAR, BOOT_OK, CONFETTI_COLORS, GREY, RED, TRANSPARENT, WHITE, YELLOW
 from .content import CARD_STYLES, ELEMENTS, EVENT_FOR_DAY
 from .core import display, now_ms, presto, rnd
@@ -29,6 +29,7 @@ from .ui import (
     draw_bar_moving,
     draw_bubble,
     draw_gift,
+    draw_sky_label,
     draw_song,
     draw_title,
     gift_hit,
@@ -62,6 +63,7 @@ class App:
         self.opening_t0 = 0
         self.bubble_msg = None
         self.bubble_until = 0
+        self.sky_label = None                # (nom, (x, y), jusqu'à) : l'astre qu'on vient de toucher
         self.highlight_day = 0               # élément tout juste découvert, qui scintille
         self.highlight_until = 0
         self.was_touched = False
@@ -125,6 +127,9 @@ class App:
 
     def update_calendar(self, m, d):
         self.party = is_party(m, d)
+        if m == 12 and not storage.enabled():
+            # sans sauvegarde : les cadeaux des jours passés sont ouverts d'office
+            self.opened.update(range(1, min(d, 25)))
         if m == 12 and d <= 24:
             self.avail_days = [n for n in range(1, d + 1) if n not in self.opened]
         else:
@@ -179,6 +184,8 @@ class App:
             self.bubble_until = time.ticks_add(now_ms(), 2500)
             sound.play(sound.SND_PATIENCE)
             leds.led_event_set("calm", 1500)
+        elif self.tap_sky(tx, ty):
+            pass
         else:
             now = now_ms()
             last = self.last_tap
@@ -192,6 +199,18 @@ class App:
                     burst(tx, ty, 25, CONFETTI_COLORS)
                 else:
                     burst(tx, ty, 10, [WHITE, env.SNOW_SHADE])
+
+    def tap_sky(self, tx, ty):
+        """Toucher une planète, une étoile brillante, la lune ou le soleil affiche son nom."""
+        if ty > 125:
+            return False
+        hit = astro.sky_object_at(tx, ty, env.MOON_POS if self.have(5) else None, env.SUN_POS)
+        if not hit:
+            return False
+        self.sky_label = (hit[0], hit[1], time.ticks_add(now_ms(), 4000))
+        self.last_tap = None
+        sound.play(sound.SND_TAP)
+        return True
 
     # ── Dessin ───────────────────────────────────────────────────
     def draw_static(self, t, date):
@@ -249,6 +268,12 @@ class App:
             draw_bubble(self.bubble_msg, t)
         else:
             self.bubble_msg = None
+        if self.sky_label:
+            name, (lx, ly), until = self.sky_label
+            if time.ticks_diff(until, now_ms()) > 0 and self.mode == "scene":
+                draw_sky_label(name, lx, ly)
+            else:
+                self.sky_label = None
         if self.mode == "card":
             self.card.draw(t)
         if config.DEBUG:

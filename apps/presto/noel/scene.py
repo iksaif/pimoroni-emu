@@ -105,7 +105,7 @@ def _draw_village(have, t, exclude, highlight):
 
 def draw_moving(have, t, highlight=0):
     """Ce qui bouge (calque 1), redessiné à chaque image."""
-    draw_stars(t)
+    draw_stars(t, have(1), have(11))
     # Les nuages glissent en continu, tout en haut du ciel (jamais devant le village)
     draw_clouds(t)
     if veiled(env.SUN_ALT):
