@@ -2461,6 +2461,9 @@ class _RTC:
     def rtc_to_localtime(self, *args, **kwargs):
         pass
 
+    def localtime_to_rtc(self, *args, **kwargs):
+        pass
+
     def enable_timer_interrupt(self, enable=True):
         pass
 

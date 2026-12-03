@@ -40,3 +40,4 @@ icon_cache/
 icons/*.png
 state.json
 state.json~
+apps/village_noel_tufty/noel_state.json
