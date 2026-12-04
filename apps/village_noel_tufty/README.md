@@ -12,7 +12,7 @@ aurores), sur l'écran 320x240 du Tufty.
 | **A**       | Ouvrir le cadeau du jour. Sur une carte : voir la réponse, puis fermer. |
 | **UP/DOWN** | Choisir un jour dans la barre d'étoiles ; **A** relit sa surprise. |
 | **B**       | Nommer ce qu'on voit dans le ciel (la lune, les planètes, les étoiles brillantes). |
-| **C**       | Une pluie d'étincelles (deux fois de suite : une chanson, si un buzzer est branché). |
+| **C**       | Une chanson de Noël (encore **C** : stop). Elle se voit : titre, notes qui s'envolent, étincelles et lumières du boîtier en rythme ; avec un buzzer branché, elle s'entend aussi. |
 | **HOME**    | Retour au menu. |
 
 ## Installation
@@ -35,8 +35,9 @@ L'heure est celle de Paris (heure d'été comprise), comme sur le Presto.
   ROM), en coordonnées de l'écran 320x240 : le village est au milieu, le ciel,
   les montagnes, la forêt, le sol, la neige et le petit train vont d'un bord à
   l'autre.
-- Pas de haut-parleur : le son et les chansons ne marchent qu'avec un buzzer
-  piézo branché (`BUZZER_PIN` dans `noel/config.py`).
+- Pas de haut-parleur : les chansons (bouton C) se jouent en silence, en
+  images et en lumières ; pour les entendre, brancher un buzzer piézo
+  (`BUZZER_PIN` dans `noel/config.py`).
 - Les 4 lumières du boîtier (blanches) remplacent les 7 LEDs de couleur :
   même ambiance, en intensité seulement.
 - La progression est enregistrée dans la mémoire du Tufty

@@ -11,7 +11,8 @@ Les boutons (le Presto avait un écran tactile) :
 - A : ouvrir le cadeau du jour ; sur une carte, voir la réponse puis fermer ;
 - UP / DOWN : choisir une étoile de la barre (un jour), A pour relire sa surprise ;
 - B : qu'y a-t-il dans le ciel ? (la lune, les planètes, les étoiles brillantes) ;
-- C : une pluie d'étincelles (deux fois de suite : une chanson, avec un buzzer) ;
+- C : une chanson de Noël (encore C : stop) ; sans buzzer, elle se voit (notes,
+  étincelles, lumières en rythme), avec un buzzer elle s'entend aussi ;
 - HOME : retour au menu du Tufty.
 """
 import math
@@ -46,7 +47,6 @@ from .ui import (
 ENV_EVERY_MS = 30000                # couleurs du ciel, étoiles
 WEATHER_EVERY_MS = 20 * 60000       # météo et planètes
 STATIC_EVERY_S = 15                 # le décor fixe se redessine au moins toutes les 15 s
-DOUBLE_PRESS_MS = 650
 CURSOR_MS = 6000                    # le curseur de la barre disparaît tout seul
 
 
@@ -77,7 +77,7 @@ class App:
         self.cursor_until = 0
         self.highlight_day = 0               # élément tout juste découvert, qui scintille
         self.highlight_until = 0
-        self.last_c = None                   # ms du dernier appui sur C, pour la chanson
+        self.notes_seen = 0                  # notes de la chanson déjà accompagnées d'étincelles
         # dessin
         self.last_bg = None
         self.last_bar = None
@@ -211,7 +211,7 @@ class App:
             leds.led_event_set("calm", 1500)
         else:
             # plus de cadeau aujourd'hui : un peu de magie quand même
-            self.press_c()
+            self.sparkles(14)
 
     def open_gift(self):
         self.mode = "opening"
@@ -273,18 +273,19 @@ class App:
         sound.play(sound.SND_TAP)
 
     def press_c(self):
-        now = now_ms()
-        if self.last_c is not None and time.ticks_diff(now, self.last_c) < DOUBLE_PRESS_MS and sound.available():
-            self.last_c = None
-            sound.toggle_song()                          # deux fois : une chanson de Noël
-            return
-        self.last_c = now
+        """Une chanson de Noël, ou stop si elle joue déjà."""
+        sound.toggle_song()
+        if sound.song_name:
+            self.notes_seen = sound.note_count
+            self.sparkles(14)
+
+    def sparkles(self, n):
         x = 50 + rnd() * 220
         y = 60 + rnd() * 120
         if self.party:
-            burst(x, y, 25, CONFETTI_COLORS)
+            burst(x, y, n + n // 2, CONFETTI_COLORS)
         else:
-            burst(x, y, 14, [WHITE, env.SNOW_SHADE, YELLOW])
+            burst(x, y, n, [WHITE, env.SNOW_SHADE, YELLOW])
 
     def close_card(self):
         card = self.card
@@ -416,6 +417,9 @@ class App:
         self.draw_moving(t, date)
 
         sound.update_sound()
+        if sound.song_name and sound.note_count != self.notes_seen:
+            self.notes_seen = sound.note_count
+            self.sparkles(8)                             # des étincelles à chaque note
         if self.frame % 3 == 0 or leds.led_event:        # les lumières changent lentement
             card_rgb = CARD_STYLES.get(self.card.kind, CARD_STYLES["defi"])[1] if self.card else None
             leds.update_leds(t, self.party, self.night, bool(self.next_day), card_rgb)

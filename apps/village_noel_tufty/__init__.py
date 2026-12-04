@@ -7,7 +7,8 @@ boutons du Tufty à la place de l'écran tactile :
   A          ouvrir le cadeau du jour ; sur une carte : la réponse, puis fermer
   UP / DOWN  choisir un jour dans la barre d'étoiles (A pour relire sa surprise)
   B          nommer ce qu'on voit dans le ciel (lune, planètes, étoiles)
-  C          une pluie d'étincelles (deux fois : une chanson, si un buzzer est branché)
+  C          une chanson de Noël (encore C : stop) ; le Tufty n'a pas de haut-parleur :
+             elle se voit, et s'entend avec un buzzer piézo branché (BUZZER_PIN)
   HOME       retour au menu
 
 Installation : copier ce dossier dans /system/apps/village_noel/ (mode

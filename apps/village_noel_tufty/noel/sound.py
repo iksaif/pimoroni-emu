@@ -1,7 +1,9 @@
-"""Le buzzer : petits sons et chansons de Noël (C deux fois de suite).
+"""La musique : chansons de Noël (bouton C) et petits sons.
 
-Le Tufty n'a pas de haut-parleur : sans buzzer piézo branché (config.BUZZER_PIN),
-tout ce module est silencieux et les chansons ne se lancent pas.
+Le Tufty n'a pas de haut-parleur : la chanson se joue quand même, en silence,
+et on la voit (titre, notes qui s'envolent, étincelles et lumières du boîtier
+en rythme). Avec un buzzer piézo branché (config.BUZZER_PIN), on l'entend aussi.
+Les petits sons (ouvrir, toucher...) n'existent qu'avec le buzzer.
 Séquenceur non bloquant : update_sound() est appelé à chaque image.
 """
 import time
@@ -35,7 +37,14 @@ if config.BUZZER_PIN is not None:
 
 
 def available():
+    """Un buzzer branché, et le son autorisé : la musique s'entend."""
     return buzzer is not None and config.SOUND
+
+
+def _tone(freq, duty=0.3):
+    if available():
+        buzzer.set_tone(freq, duty)
+
 
 _notes = []
 _note_end = 0
@@ -47,11 +56,10 @@ note_at = 0
 
 def play(seq, name=None):
     global _notes, _note_end, song_name, song_t0
+    if name is None and not available():
+        return              # un petit son, sans buzzer : rien à faire
     song_name = name
     song_t0 = now_ms()
-    if not available():
-        song_name = None
-        return
     _notes = []
     for freq, ms in seq:
         _notes.append((freq, ms - 25))
@@ -65,7 +73,7 @@ def stop_sound():
     _note_end = 0
     song_name = None
     if buzzer:
-        buzzer.set_tone(0)
+        buzzer.set_tone(0)          # (toujours, même si le son vient d'être coupé)
 
 
 def update_sound():
@@ -77,13 +85,13 @@ def update_sound():
         return
     if _notes:
         freq, ms = _notes.pop(0)
-        buzzer.set_tone(freq if freq else 0, 0.3)  # (seulement avec un buzzer : voir play())
+        _tone(freq)
         _note_end = time.ticks_add(t, ms)
         if freq and song_name:
             note_count += 1
             note_at = t
     else:
-        buzzer.set_tone(0)
+        _tone(0)
         _note_end = 0
         song_name = None
 
@@ -112,10 +120,8 @@ _last_song = -1
 
 
 def toggle_song():
-    """C deux fois : une chanson au hasard (jamais deux fois la même), ou stop."""
+    """Bouton C : une chanson au hasard (jamais deux fois la même), ou stop."""
     global _last_song
-    if not available():
-        return
     if song_name:
         stop_sound()
         return

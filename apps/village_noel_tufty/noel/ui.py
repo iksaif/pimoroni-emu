@@ -156,7 +156,7 @@ def draw_gift(day, available, t, lid_lift=0.0, shake=0.0):
                 draw_spark(sx, sy)
 
 
-NOTE_SPRITE = sprite_runs((
+NOTE_ART = (
     "...kk.",
     "...kgk",
     "...k.k",
@@ -164,13 +164,16 @@ NOTE_SPRITE = sprite_runs((
     ".kkk..",
     "kgggk.",
     ".kkk..",
-))
+)
+NOTE_SPRITE = sprite_runs(NOTE_ART)
+# la même, deux fois plus grande : celles qui s'envolent pendant une chanson
+NOTE_BIG = sprite_runs([r.replace(".", "..").replace("k", "kk").replace("g", "gg") for r in NOTE_ART for _ in (0, 1)])
 FLOATING_NOTES = []
 _note_seen = 0
 
 
 def draw_song(t):
-    """Pendant une chanson : son titre, et des notes qui s'envolent en rythme."""
+    """Pendant une chanson : son titre, et de grosses notes qui s'envolent en rythme."""
     global _note_seen
     if sound.song_name and sound.note_count != _note_seen:
         _note_seen = sound.note_count
@@ -181,8 +184,8 @@ def draw_song(t):
         if age > 2.5:
             FLOATING_NOTES.remove(n)
             continue
-        draw_sprite(NOTE_SPRITE, n[0] + math.sin(n[3] + age * 3) * 6, n[1] - age * 40, pal)
-    if sound.song_name and time.ticks_diff(now_ms(), sound.song_t0) < 4000:
+        draw_sprite(NOTE_BIG, n[0] + math.sin(n[3] + age * 3) * 8, n[1] - age * 40, pal)
+    if sound.song_name:             # le titre reste tant que la chanson joue
         w = text_w(sound.song_name, SMALL) + 26
         rounded(SCREEN_W // 2 - w // 2, 54, w, 14, 4, CREAM)
         draw_sprite(NOTE_SPRITE, SCREEN_W // 2 - w // 2 + 4, 57, pal)
