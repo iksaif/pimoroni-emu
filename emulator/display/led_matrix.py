@@ -231,8 +231,11 @@ class LEDMatrixDisplay(BaseDisplay):
 
         # Frame count
         text = font.render(f"Frame: {self._frame_count}", True, (150, 150, 150))
-        win_w = self._window.get_width()
-        self._window.blit(text, (win_w - 120, 10))
+        # Keep the frame counter clear of the chrome buttons (top-right corner).
+        right_limit = self._chrome_buttons_left_edge()
+        if right_limit is None:
+            right_limit = self._window.get_width() - 10
+        self._window.blit(text, (right_limit - text.get_width() - 8, 10))
 
         # Memory bar
         mem = self._get_memory_info()

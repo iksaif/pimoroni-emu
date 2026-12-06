@@ -64,14 +64,18 @@ class TFTDisplay(BaseDisplay):
 
         self._clock = pygame.time.Clock()
 
-        # Create sensor panel on right side of window
+        # Sensor panel: starts collapsed in the title bar, left of the
+        # screenshot/sleep buttons, so it never covers the device screen
+        # until the user opens it.
         SensorPanel = _get_sensor_panel_class()
         panel_width = 120
+        right = self._chrome_buttons_left_edge() or win_size[0]
         self._sensor_panel = SensorPanel(
-            x=win_size[0] - panel_width - 5,
-            y=35,
+            x=right - panel_width - 6,
+            y=6,
             width=panel_width
         )
+        self._sensor_panel.collapsed = True
 
         if get_state().get("trace"):
             print(f"[TFTDisplay] Initialized {win_size[0]}x{win_size[1]} window")
@@ -194,10 +198,15 @@ class TFTDisplay(BaseDisplay):
         text = font.render(f"{self.device.name}", True, (200, 200, 200))
         self._window.blit(text, (10, 10))
 
-        # Frame count
+        # Frame count, kept clear of the sensor panel and chrome buttons
         text = font.render(f"Frame: {self._frame_count}", True, (150, 150, 150))
-        win_w = self.device.get_window_size()[0]
-        self._window.blit(text, (win_w - 120, 10))
+        right_limit = self._chrome_buttons_left_edge()
+        if right_limit is None:
+            right_limit = self.device.get_window_size()[0] - 10
+        panel = self._sensor_panel
+        if panel and panel.has_sensors():
+            right_limit = min(right_limit, panel.x)
+        self._window.blit(text, (right_limit - text.get_width() - 8, 10))
 
         # Memory bar
         mem = self._get_memory_info()
@@ -344,25 +353,32 @@ class TFTDisplay(BaseDisplay):
             self._qwstpad_extra_h = 0
 
         buttons = []
-        # D-pad (left cluster)
-        dpad_cx = center_x - 80
-        dpad_cy = base_y + btn_size + gap
-        buttons.append(("up",    (dpad_cx, dpad_cy - btn_size - gap, btn_size, btn_size), "U"))
-        buttons.append(("down",  (dpad_cx, dpad_cy + btn_size + gap, btn_size, btn_size), "D"))
-        buttons.append(("left",  (dpad_cx - btn_size - gap, dpad_cy, btn_size, btn_size), "L"))
-        buttons.append(("right", (dpad_cx + btn_size + gap, dpad_cy, btn_size, btn_size), "R"))
+        half = btn_size // 2
+        step = btn_size + gap
 
-        # Face buttons (right cluster) - diamond layout like SNES
-        face_cx = center_x + 80
-        face_cy = dpad_cy
-        buttons.append(("z", (face_cx, face_cy + btn_size + gap, btn_size, btn_size), "A"))
-        buttons.append(("x", (face_cx + btn_size + gap, face_cy, btn_size, btn_size), "B"))
-        buttons.append(("c", (face_cx, face_cy - btn_size - gap, btn_size, btn_size), "X"))
-        buttons.append(("v", (face_cx - btn_size - gap, face_cy, btn_size, btn_size), "Y"))
+        def at(cx, cy):
+            """Rect of a button centred on (cx, cy)."""
+            return (cx - half, cy - half, btn_size, btn_size)
+
+        # D-pad (left cluster) and face buttons (right cluster, SNES diamond),
+        # each centred far enough out to leave room for +/- in the middle.
+        dpad_cx = center_x - 110
+        face_cx = center_x + 110
+        mid_y = base_y + step + half
+        buttons.append(("up",    at(dpad_cx, mid_y - step), "U"))
+        buttons.append(("down",  at(dpad_cx, mid_y + step), "D"))
+        buttons.append(("left",  at(dpad_cx - step, mid_y), "L"))
+        buttons.append(("right", at(dpad_cx + step, mid_y), "R"))
+
+        buttons.append(("z", at(face_cx, mid_y + step), "A"))
+        buttons.append(("x", at(face_cx + step, mid_y), "B"))
+        buttons.append(("c", at(face_cx, mid_y - step), "X"))
+        buttons.append(("v", at(face_cx - step, mid_y), "Y"))
 
         # +/- buttons (center)
-        buttons.append(("=", (center_x + 10, dpad_cy - 5, btn_size, btn_size // 2 + 4), "+"))
-        buttons.append(("-", (center_x - 10 - btn_size, dpad_cy - 5, btn_size, btn_size // 2 + 4), "-"))
+        small_h = half + 4
+        buttons.append(("=", (center_x + 6, mid_y - small_h // 2, btn_size, small_h), "+"))
+        buttons.append(("-", (center_x - 6 - btn_size, mid_y - small_h // 2, btn_size, small_h), "-"))
 
         return buttons
 
