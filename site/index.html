@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pimoroni-emu — desktop emulator for Pimoroni devices</title>
-<meta name="description" content="Run MicroPython and Raspberry Pi apps for Tufty, Badger, Blinky, Presto and Inky on your desktop, with simulated displays, buttons, touch and WiFi.">
+<meta name="description" content="Unofficial community emulator: run MicroPython and Raspberry Pi apps for Pimoroni Tufty, Badger, Blinky, Presto and Inky on your desktop.">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta property="og:title" content="pimoroni-emu">
 <meta property="og:description" content="Desktop emulator for Pimoroni devices: Tufty, Badger, Blinky, Presto, Inky.">
@@ -55,6 +55,7 @@
   .hero h1 { font: 800 clamp(30px, 4.2vw, 48px)/1.1 var(--mono); margin: 0 0 20px; letter-spacing: -1px; }
   .hero h1 em { font-style: normal; color: var(--green); }
   .hero p.lead { font-size: 19px; color: var(--dim); margin: 0 0 28px; max-width: 34em; }
+  .hero p.note { font-size: 14px; color: var(--dim); margin: -14px 0 24px; padding-left: 10px; border-left: 3px solid var(--yellow); }
   .hero p.lead strong { color: var(--text); font-weight: 600; }
   .hero figcaption { color: var(--dim); font-size: 13px; margin-top: 10px; text-align: center; }
   figure { margin: 0; }
@@ -175,6 +176,7 @@
         Pimoroni's Tufty, Badger, Blinky, Presto and Inky devices on your computer:
         simulated screens, buttons, touch, sensors and WiFi, no flashing required.
       </p>
+      <p class="note">An unofficial community project. Not affiliated with, or endorsed by, Pimoroni.</p>
       <div class="install">
         <span class="prompt">$</span>
         <code id="pip">pip install pimoroni-emulator</code>
