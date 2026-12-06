@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pimoroni-emu — desktop emulator for Pimoroni badges & displays</title>
+<meta name="description" content="Run MicroPython apps for Tufty, Badger, Blinky, Presto and Inky on your desktop, with simulated displays, buttons, touch and WiFi.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<meta property="og:title" content="pimoroni-emu">
+<meta property="og:description" content="Desktop emulator for Pimoroni devices: Tufty, Badger, Blinky, Presto, Inky.">
+<meta property="og:image" content="img/tufty_village_noel.png">
+<style>
+  :root {
+    --bg: #15151d;
+    --panel: #1f1f2b;
+    --line: #2e2e3e;
+    --text: #e8e8ef;
+    --dim: #9a9ab0;
+    --green: #4ade80;
+    --pink: #f472b6;
+    --blue: #60a5fa;
+    --yellow: #fbbf24;
+    --orange: #fb923c;
+    --violet: #a78bfa;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--sans); }
+  a { color: var(--blue); }
+  code, pre { font-family: var(--mono); }
+  code { font-size: .92em; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* Screenshots always keep their own aspect ratio. */
+  img { max-width: 100%; height: auto; display: block; }
+  .shot { border-radius: 8px; border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+  .px { image-rendering: pixelated; }
+
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(21, 21, 29, .88); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .wrap { display: flex; align-items: center; gap: 24px; height: 56px; }
+  nav .brand { display: flex; align-items: center; gap: 10px; font: 700 16px var(--mono); color: var(--text); text-decoration: none; }
+  nav .brand img { width: 28px; height: 28px; }
+  nav .links { margin-left: auto; display: flex; gap: 20px; }
+  nav .links a { color: var(--dim); text-decoration: none; font-size: 14px; }
+  nav .links a:hover { color: var(--text); }
+
+  header.hero { padding: 72px 0 56px; }
+  .hero .wrap { display: grid; grid-template-columns: 1fr 1.15fr; gap: 48px; align-items: center; }
+  .hero h1 { font: 800 clamp(36px, 5vw, 56px)/1.05 var(--mono); margin: 0 0 20px; letter-spacing: -1px; }
+  .hero h1 em { font-style: normal; color: var(--green); }
+  .hero p.lead { font-size: 19px; color: var(--dim); margin: 0 0 28px; max-width: 34em; }
+  .hero p.lead strong { color: var(--text); font-weight: 600; }
+  .hero figcaption { color: var(--dim); font-size: 13px; margin-top: 10px; text-align: center; }
+  figure { margin: 0; }
+  .install {
+    display: flex; align-items: center; gap: 12px; max-width: 420px; overflow-x: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; font: 15px var(--mono);
+  }
+  .install .prompt { color: var(--green); user-select: none; }
+  .install code { flex: 1; font-size: 1em; }
+  .install button { background: var(--line); color: var(--text); border: 0; border-radius: 6px; font: 13px var(--sans); padding: 6px 10px; cursor: pointer; }
+  .install button:hover { background: #3b3b50; }
+  .cta { display: flex; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 15px; }
+  .btn.primary { background: var(--green); color: #0b1a10; }
+  .btn.ghost { border: 1px solid var(--line); color: var(--text); }
+  .btn:hover { filter: brightness(1.1); }
+  .chips { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 28px; }
+  .chip { font: 13px var(--mono); padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); text-decoration: none; }
+  .chip:hover { color: var(--text); }
+  .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+
+  section { padding: 72px 0; border-top: 1px solid var(--line); }
+  section h2 { font: 700 30px var(--mono); margin: 0 0 8px; }
+  section p.sub { color: var(--dim); margin: 0 0 40px; max-width: 46em; }
+
+  /* Device rows */
+  .device { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: center; padding: 40px 0; }
+  .device + .device { border-top: 1px dashed var(--line); }
+  .device.flip > figure { order: 2; }
+  .device h3 { font: 700 24px var(--mono); margin: 0 0 4px; }
+  .device .kind { font: 13px var(--mono); color: var(--dim); margin: 0 0 16px; }
+  .device .kind b { font-weight: 600; }
+  .device p { margin: 0 0 16px; color: var(--dim); }
+  .device ul { list-style: none; padding: 0; margin: 0 0 18px; }
+  .device li { padding: 6px 0 6px 26px; position: relative; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .device li::before { content: ""; position: absolute; left: 4px; top: 14px; width: 10px; height: 10px; border-radius: 2px; background: var(--accent); }
+  .device li span { color: var(--dim); }
+  .device .run { font: 13px var(--mono); color: var(--dim); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; white-space: nowrap; }
+  .thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; align-items: start; }
+  .thumbs figcaption, .device figure > figcaption { font-size: 12px; color: var(--dim); margin-top: 6px; text-align: center; }
+  .device figure > figcaption { font-size: 13px; }
+
+  /* Feature rows */
+  .feat { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; padding: 32px 0; }
+  .feat.flip > :first-child { order: 2; }
+  .feat h3 { font: 700 20px var(--mono); margin: 0 0 8px; }
+  .feat p { color: var(--dim); margin: 0 0 14px; }
+  .feat .visual { display: flex; justify-content: center; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 20px; margin-top: 32px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font: 700 16px var(--mono); }
+  .card p { margin: 0; color: var(--dim); font-size: 15px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+
+  pre {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 18px; overflow-x: auto; font-size: 14px; line-height: 1.6; margin: 0;
+  }
+  pre.ascii { font-size: 11px; line-height: 1.1; color: #f5f0dc; background: #0d0d12; padding: 14px; width: fit-content; max-width: 100%; }
+  pre .c { color: #6b6b85; }
+  pre .k { color: var(--pink); }
+  pre .s { color: var(--yellow); }
+  kbd { font: 13px var(--mono); background: #2a2a38; border: 1px solid #3b3b50; border-bottom-width: 3px; border-radius: 6px; padding: 1px 7px; color: var(--text); }
+
+  /* Matrix */
+  h3.mt { font: 700 18px var(--mono); margin: 40px 0 12px; }
+  h3.mt:first-of-type { margin-top: 0; }
+  .table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; white-space: nowrap; }
+  td.mono, td code { font-family: var(--mono); }
+  td.nw { white-space: nowrap; }
+  td.fam { font-weight: 600; }
+  .lvl { font: 12px var(--mono); padding: 1px 7px; border-radius: 4px; white-space: nowrap; }
+  .lvl.good { background: rgba(74,222,128,.15); color: var(--green); }
+  .lvl.partial { background: rgba(251,191,36,.15); color: var(--yellow); }
+  .lvl.stub { background: rgba(154,154,176,.15); color: var(--dim); }
+  .yes { color: var(--green); }
+  .no { color: #55556a; }
+  ul.gaps { color: var(--dim); margin: 0; padding-left: 20px; }
+  ul.gaps li { margin-bottom: 6px; }
+
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--dim); font-size: 14px; }
+  footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space-between; }
+
+  .hero .wrap > *, .device > *, .feat > * { min-width: 0; }
+  @media (max-width: 860px) {
+    .hero .wrap, .device, .feat { grid-template-columns: 1fr; gap: 24px; }
+    .device.flip > figure, .feat.flip > :first-child { order: 0; }
+    nav .links { display: none; }
+    header.hero { padding-top: 40px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="logo.svg" alt="">pimoroni-emu</a>
+    <div class="links">
+      <a href="#devices">Devices</a>
+      <a href="#features">Features</a>
+      <a href="#matrix">Compatibility</a>
+      <a href="https://github.com/iksaif/pimoroni-emu">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Your badge,<br>on your <em>desktop</em>.</h1>
+      <p class="lead">
+        <strong>pimoroni-emu</strong> runs MicroPython apps written for Pimoroni's
+        Tufty, Badger, Blinky, Presto and Inky devices on your computer:
+        simulated screens, buttons, touch, sensors and WiFi, no flashing required.
+      </p>
+      <div class="install">
+        <span class="prompt">$</span>
+        <code id="pip">pip install pimoroni-emulator</code>
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('pip').textContent);this.textContent='Copied'">Copy</button>
+      </div>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/iksaif/pimoroni-emu">View on GitHub</a>
+        <a class="btn ghost" href="https://pypi.org/project/pimoroni-emulator/">PyPI</a>
+      </div>
+      <div class="chips">
+        <a class="chip" href="#tufty"><i style="background:var(--pink)"></i>Tufty 2350</a>
+        <a class="chip" href="#badger"><i style="background:var(--yellow)"></i>Badger 2350</a>
+        <a class="chip" href="#blinky"><i style="background:var(--orange)"></i>Blinky 2350</a>
+        <a class="chip" href="#presto"><i style="background:var(--blue)"></i>Presto</a>
+        <a class="chip" href="#inky"><i style="background:var(--green)"></i>Inky Frame &amp; Impression</a>
+      </div>
+    </div>
+    <figure>
+      <img class="shot" src="img/tufty_village_noel.png" width="740" height="560" alt="The Village de Noël advent calendar app running in the Tufty 2350 emulator window">
+      <figcaption>The Tufty 2350 emulator window: screen, buttons, sensor panel, screenshot and sleep controls</figcaption>
+    </figure>
+  </div>
+</header>
+
+<!-- ================================================================== -->
+<section id="devices">
+  <div class="wrap">
+    <h2>Devices</h2>
+    <p class="sub">Each device gets its own window: the real resolution and display technology, its buttons, and the hardware its apps talk to. Upstream firmware apps run unmodified.</p>
+
+    <article class="device" id="tufty" style="--accent:var(--pink)">
+      <figure>
+        <img class="shot" src="img/tufty_alpha_centauri.png" width="740" height="560" alt="30 Minutes to Alpha Centauri on the Tufty 2350">
+        <div class="thumbs">
+                    <figure><img class="shot" loading="lazy" src="img/tufty_iss_tracker.png" width="740" height="560" alt="ISS tracker"><figcaption>ISS Tracker</figcaption></figure>
+          <figure><img class="shot" loading="lazy" src="img/tufty_bee_amazed.png" width="740" height="560" alt="Bee a-maze'd"><figcaption>Bee a-maze'd</figcaption></figure>
+        </div>
+        <figcaption>30 Minutes to Alpha Centauri, ISS Tracker and Bee a-maze'd: upstream Tufty apps, unmodified</figcaption>
+      </figure>
+      <div>
+        <h3>Tufty 2350</h3>
+        <p class="kind"><b>2.8″ IPS TFT</b> · 320×240 · RP2350 + PSRAM</p>
+        <ul>
+          <li>Badgeware v3 and PicoGraphics <span>— both installed, so old and new apps run</span></li>
+          <li>Buttons A, B, C, UP, DOWN <span>— <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>↑</kbd> <kbd>↓</kbd> or click</span></li>
+          <li>WiFi through the host network</li>
+          <li>Battery <span>— voltage and charging in the sensor panel</span></li>
+          <li>Launcher filesystem <span>— <code>/system/apps</code>, assets and ROM fonts</span></li>
+        </ul>
+        <div class="run">pimoroni-emulator vendor/tufty2350/firmware/apps/iss_tracker/__init__.py</div>
+      </div>
+    </article>
+
+    <article class="device flip" id="badger" style="--accent:var(--yellow)">
+      <figure>
+        <img class="shot" src="img/badger_eink_refresh.gif" width="349" height="274" alt="Badger 2350 weather app, with the e-ink refresh animation" style="width:min(100%,520px);margin:auto">
+        <figcaption>The weather app booting, with the e-ink refresh animation</figcaption>
+      </figure>
+      <div>
+        <h3>Badger 2350</h3>
+        <p class="kind"><b>2.9″ e-ink, monochrome</b> · 264×176</p>
+        <ul>
+          <li>Badgeware v3 and PicoGraphics</li>
+          <li>Buttons A, B, C, UP, DOWN, USR and RST <span>— in the badge's own layout</span></li>
+          <li>E-ink refresh: invert flash, black, then progressive reveal <span>— <code>--no-eink-animation</code> to skip it</span></li>
+          <li>WiFi and battery</li>
+        </ul>
+        <div class="run">pimoroni-emulator --device badger vendor/badger2350/firmware/apps/weather/__init__.py</div>
+      </div>
+    </article>
+
+    <article class="device" id="blinky" style="--accent:var(--orange)">
+      <figure>
+        <img class="shot" src="img/blinky_worm.png" width="710" height="404" alt="Worm on the Blinky LED matrix">
+        <div class="thumbs" style="grid-template-columns:1fr 1fr">
+          <figure><img class="shot" loading="lazy" src="img/blinky_clock.png" width="710" height="404" alt="Clock on Blinky"><figcaption>Clock</figcaption></figure>
+        </div>
+      </figure>
+      <div>
+        <h3>Blinky 2350</h3>
+        <p class="kind"><b>3.6″ white LED matrix</b> · 39×26 · RP2350 + PSRAM</p>
+        <ul>
+          <li>Badgeware v3</li>
+          <li>Each LED drawn individually, with glow</li>
+          <li>Buttons A, B, C, UP, DOWN</li>
+          <li>WiFi and battery</li>
+          <li>ASCII-art output for terminals and CI <span>— see below</span></li>
+        </ul>
+        <div class="run">pimoroni-emulator vendor/blinky2350/firmware/apps/worm/__init__.py</div>
+      </div>
+    </article>
+
+    <article class="device flip" id="presto" style="--accent:var(--blue)">
+      <figure>
+        <div class="thumbs" style="grid-template-columns:1fr 1fr;margin:0;gap:20px">
+          <figure><img class="shot" src="img/presto_village_noel.png" width="600" height="580" alt="Village de Noël on Presto"><figcaption>Touch app, with the 7 ambient LEDs around the screen</figcaption></figure>
+          <figure><img class="shot" src="img/presto_qwstpad.png" width="600" height="667" alt="Random maze with the QwSTPad gamepad widget"><figcaption>A QwSTPad gamepad appears when an app uses one</figcaption></figure>
+        </div>
+      </figure>
+      <div>
+        <h3>Presto</h3>
+        <p class="kind"><b>4″ IPS touchscreen</b> · 480×480 · RP2350 + PSRAM</p>
+        <ul>
+          <li>PicoGraphics, PicoVector, SVG and <code>.af</code> fonts, JPEG/PNG</li>
+          <li>Touch with the mouse <span>— click and drag</span></li>
+          <li>7 ambient RGB LEDs drawn around the screen</li>
+          <li>Buzzer, SD card and WiFi</li>
+          <li>QwSTPad gamepad <span>— arrows, <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd>, <kbd>=</kbd> <kbd>-</kbd> or click</span></li>
+        </ul>
+        <div class="run">pimoroni-emulator --device presto vendor/presto/examples/random_maze.py</div>
+      </div>
+    </article>
+
+    <article class="device" id="inky" style="--accent:var(--green)">
+      <figure>
+        <img class="shot" src="img/inky_frame.png" width="900" height="560" alt="Inky Frame 7.3 inch demo">
+        <div class="thumbs" style="grid-template-columns:1fr 1fr">
+          <figure><img class="shot" loading="lazy" src="img/inky_impression.png" width="660" height="508" alt="Inky Impression 5.7 inch demo with dithering"><figcaption>Inky Impression 5.7″, dithered</figcaption></figure>
+        </div>
+      </figure>
+      <div>
+        <h3>Inky Frame &amp; Inky Impression</h3>
+        <p class="kind"><b>Colour e-ink</b> · from 250×122 to 1600×1200</p>
+        <ul>
+          <li>Inky Frame 4.0″ / 5.8″ / 7.3″ <span>— MicroPython, PicoGraphics</span></li>
+          <li>Inky Impression, pHAT and wHAT <span>— Raspberry Pi, the <code>inky</code> library</span></li>
+          <li>6- and 7-colour palettes, with dithering</li>
+          <li>Frame: buttons A–E with LEDs, busy LED, RTC, SD card</li>
+          <li>Impression: buttons A–D through <code>gpiod</code></li>
+          <li><code>--hardware</code> drives a real HAT from a Raspberry Pi</li>
+        </ul>
+        <div class="run">pimoroni-emulator --device inky_frame apps/inky_frame/hello_inky.py</div>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section id="features">
+  <div class="wrap">
+    <h2>Features</h2>
+    <p class="sub">The emulator injects mock modules into <code>sys.modules</code>, so your app imports exactly what it would on the device. Around that, tools to see what the hardware would do.</p>
+
+    <div class="feat">
+      <div>
+        <h3>Sensors you can turn</h3>
+        <p>A collapsible panel in the window exposes what the app would measure: battery voltage and charging state, plus temperature, pressure, humidity, light and acceleration when the app creates a BME280, LTR559 or LSM6DS3 breakout. Drag a slider and the app reads the new value.</p>
+      </div>
+      <div class="visual"><img class="shot px" src="img/sensors_panel.png" width="240" height="200" alt="The sensor panel with battery voltage and charge sliders"></div>
+    </div>
+
+    <div class="feat flip">
+      <div>
+        <h3>Terminal and CI output</h3>
+        <p><code>--text-output</code> prints every frame as ASCII art, to a file or to stdout. Combined with <code>--headless</code> it runs anywhere, even over SSH or in a CI job.</p>
+<pre>pimoroni-emulator --headless --max-frames 40 \
+  --text-output - vendor/blinky2350/firmware/apps/clock/__init__.py</pre>
+      </div>
+      <div class="visual">
+<pre class="ascii" aria-label="ASCII render of the Blinky clock">                       ..:---::.
+---==+++**##%%%%%@@@@@@%%%%%%%%%%%%%##%
+@@%%%%%%##**++++=-...::::::::=+****###*
+
+  :+=      :=-       .
+ .#-+*    :#=+*     +%     :=-=--.
+ +=  *=   *-  +=    .#     =#===*+
+ @    %   +-  :*     #.         *-
+:#    *:  :%: -*     *:        -*
+-*    #+   :**#=     ==        @.
+:*    +-      @      :+       +=
+ @    *.     *=      .#      .%
+ =*  :*     *+        #      +-
+  -@#@:   :#+         *      =
+    :     ::
+
+.:::::..
+@%%%################%%%%%%###%%%####%%%
+..:-=+*#########*****+===++++==++**+==+</pre>
+      </div>
+    </div>
+
+    <div class="feat">
+      <div>
+        <h3>Scriptable tests</h3>
+        <p>The <code>DeviceTest</code> harness runs an app headless, presses buttons, touches the screen and saves screenshots, so you can test apps with pytest.</p>
+      </div>
+<pre><span class="k">from</span> emulator.testing <span class="k">import</span> DeviceTest
+
+<span class="k">class</span> TestMyApp(DeviceTest):
+    device = <span class="s">"tufty"</span>
+    app = <span class="s">"apps/tufty/hello_badge.py"</span>
+
+    <span class="k">def</span> test_button(self):
+        self.click_button(<span class="s">"A"</span>)
+        self.run_frames(3)
+        self.screenshot(<span class="s">"after_a.png"</span>)</pre>
+    </div>
+
+    <div class="cards">
+      <div class="card"><h3><span class="dot" style="background:var(--pink)"></span>Badgeware v3</h3>
+        <p>Shapes, strokes, brushes, fonts, sprites, text layout and every pixel filter (blur, bloom, dither, CRT, glitch…).</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--blue)"></span>PicoGraphics</h3>
+        <p>Drawing primitives, bitmap and vector fonts, JPEG/PNG decoding, PicoVector and SVG.</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--orange)"></span>Network profiles</h3>
+        <p>Real sockets through the host, or <code>--network-profile healthy|degraded|down</code> and <code>--no-wifi</code> to test failures.</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--violet)"></span>Device filesystem</h3>
+        <p><code>/system/apps</code>, <code>/system/assets</code> and <code>/rom/fonts</code> map onto the upstream firmware trees.</p></div>
+      <div class="card"><h3><span class="dot" style="background:#f87171"></span>Memory budget</h3>
+        <p><code>--memory-tracking</code> estimates heap use against the device's RAM; <code>--strict-memory</code> raises <code>MemoryError</code> past it.</p></div>
+      <div class="card"><h3><span class="dot" style="background:#22d3ee"></span>Tracing &amp; frames</h3>
+        <p><code>--trace</code> logs every hardware API call; <code>--autosave</code> writes each frame to disk; <kbd>F12</kbd> takes a screenshot.</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--green)"></span>Real Inky hardware</h3>
+        <p>On a Raspberry Pi, <code>--hardware</code> sends the framebuffer to a physical Inky Impression.</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--yellow)"></span>Sleep</h3>
+        <p><kbd>F2</kbd> or the moon button puts the device to sleep; any input wakes it.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section id="matrix">
+  <div class="wrap">
+    <h2>Compatibility matrix</h2>
+    <p class="sub">Exactly what is supported today. Apps run under CPython, not MicroPython: most code is unaffected, but mind the
+      <a href="https://docs.micropython.org/en/latest/differences/index.html">known differences</a>.</p>
+
+    <h3 class="mt">Devices</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Device</th><th><code>--device</code></th><th>Display</th><th>Resolution</th><th>Runtime</th><th>Library</th><th>Buttons</th><th>Touch</th><th>WiFi</th></tr></thead>
+        <tbody>
+          <tr><td class="fam">Tufty 2350</td><td class="mono">tufty</td><td>IPS TFT 2.8″</td><td class="mono nw">320×240</td><td class="nw">MicroPython</td><td>badgeware, PicoGraphics</td><td>A B C ↑ ↓</td><td class="no">—</td><td class="yes">✓</td></tr>
+          <tr><td class="fam">Badger 2350</td><td class="mono">badger</td><td>E-ink mono 2.9″</td><td class="mono nw">264×176</td><td class="nw">MicroPython</td><td>badgeware, PicoGraphics</td><td>A B C ↑ ↓ USR RST</td><td class="no">—</td><td class="yes">✓</td></tr>
+          <tr><td class="fam">Blinky 2350</td><td class="mono">blinky</td><td>White LED matrix 3.6″</td><td class="mono nw">39×26</td><td class="nw">MicroPython</td><td>badgeware</td><td>A B C ↑ ↓</td><td class="no">—</td><td class="yes">✓</td></tr>
+          <tr><td class="fam">Presto</td><td class="mono">presto</td><td>IPS TFT touch 4″</td><td class="mono nw">480×480</td><td class="nw">MicroPython</td><td>PicoGraphics</td><td>QwSTPad (optional)</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+          <tr><td class="fam">Inky Frame 7.3″</td><td class="mono">inky_frame</td><td>E-ink 7-colour</td><td class="mono nw">800×480</td><td class="nw">MicroPython</td><td>PicoGraphics</td><td>A B C D E</td><td class="no">—</td><td class="yes">✓</td></tr>
+          <tr><td class="fam">Inky Frame 5.8″</td><td class="mono">inky_frame_5</td><td>E-ink 7-colour</td><td class="mono nw">600×448</td><td class="nw">MicroPython</td><td>PicoGraphics</td><td>A B C D E</td><td class="no">—</td><td class="yes">✓</td></tr>
+          <tr><td class="fam">Inky Frame 4.0″</td><td class="mono">inky_frame_4</td><td>E-ink 7-colour</td><td class="mono nw">640×400</td><td class="nw">MicroPython</td><td>PicoGraphics</td><td>A B C D E</td><td class="no">—</td><td class="yes">✓</td></tr>
+          <tr><td class="fam">Inky Impression 13.3″</td><td class="mono">impression_133</td><td>E-ink 6-colour</td><td class="mono nw">1600×1200</td><td class="nw">CPython (Pi)</td><td>inky</td><td>A B C D</td><td class="no">—</td><td class="no">host</td></tr>
+          <tr><td class="fam">Inky Impression 7.3″</td><td class="mono">impression_73</td><td>E-ink 7-colour</td><td class="mono nw">800×480</td><td class="nw">CPython (Pi)</td><td>inky</td><td>A B C D</td><td class="no">—</td><td class="no">host</td></tr>
+          <tr><td class="fam">Inky Impression 7.3″ Spectra</td><td class="mono">impression_73_spectra</td><td>E-ink 6-colour</td><td class="mono nw">800×480</td><td class="nw">CPython (Pi)</td><td>inky</td><td>A B C D</td><td class="no">—</td><td class="no">host</td></tr>
+          <tr><td class="fam">Inky Impression 5.7″</td><td class="mono">impression</td><td>E-ink 7-colour</td><td class="mono nw">600×448</td><td class="nw">CPython (Pi)</td><td>inky</td><td>A B C D</td><td class="no">—</td><td class="no">host</td></tr>
+          <tr><td class="fam">Inky Impression 4.0″</td><td class="mono">impression_40</td><td>E-ink 7-colour</td><td class="mono nw">640×400</td><td class="nw">CPython (Pi)</td><td>inky</td><td>A B C D</td><td class="no">—</td><td class="no">host</td></tr>
+          <tr><td class="fam">Inky Impression 4.0″ Spectra</td><td class="mono">impression_40_spectra</td><td>E-ink 6-colour</td><td class="mono nw">600×400</td><td class="nw">CPython (Pi)</td><td>inky</td><td>A B C D</td><td class="no">—</td><td class="no">host</td></tr>
+          <tr><td class="fam">Inky wHAT</td><td class="mono">inky_what</td><td>E-ink B/W + accent 4.2″</td><td class="mono nw">400×300</td><td class="nw">CPython (Pi)</td><td>inky</td><td>—</td><td class="no">—</td><td class="no">host</td></tr>
+          <tr><td class="fam">Inky pHAT</td><td class="mono">inky_phat</td><td>E-ink B/W + accent 2.13″</td><td class="mono nw">250×122</td><td class="nw">CPython (Pi)</td><td>inky</td><td>—</td><td class="no">—</td><td class="no">host</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="mt">Mock modules</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Module</th><th>Coverage</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td><code>picographics</code></td><td><span class="lvl good">Good</span></td><td>Drawing primitives, text, fonts, framebuffer</td></tr>
+          <tr><td><code>pimoroni</code></td><td><span class="lvl good">Good</span></td><td>Button class, RGBLED</td></tr>
+          <tr><td><code>machine</code></td><td><span class="lvl partial">Partial</span></td><td>Pin, PWM, I2C, SPI stubs</td></tr>
+          <tr><td><code>presto</code></td><td><span class="lvl good">Good</span></td><td>Presto class, touch</td></tr>
+          <tr><td><code>badger2040</code></td><td><span class="lvl good">Good</span></td><td>Badger2040 class</td></tr>
+          <tr><td><code>badgeware</code></td><td><span class="lvl good">Good</span></td><td>Badgeware v3 / PicoVector 3.1 (Tufty, Badger, Blinky 2350): shapes, strokes, brushes, fonts, text layout, sprites, all pixel filters and effect brushes (blur, bloom, dither, crt, glitch, ...). <code>memoryview(image)</code> / viper <code>ptr32</code> framebuffer access needs Python 3.12+. No anti-aliasing</td></tr>
+          <tr><td><code>inky</code></td><td><span class="lvl good">Good</span></td><td>Inky, InkyImpression, auto-detect</td></tr>
+          <tr><td><code>inky_frame</code></td><td><span class="lvl good">Good</span></td><td>InkyFrame class</td></tr>
+          <tr><td><code>network</code> / <code>socket</code></td><td><span class="lvl good">Good</span></td><td>WiFi connect, sockets pass through to host</td></tr>
+          <tr><td><code>jpegdec</code> / <code>pngdec</code></td><td><span class="lvl good">Good</span></td><td>Decode via Pillow, render to framebuffer</td></tr>
+          <tr><td><code>picovector</code></td><td><span class="lvl good">Good</span></td><td>Vectors, polygons, .af fonts, SVG loading</td></tr>
+          <tr><td><code>qwstpad</code></td><td><span class="lvl good">Good</span></td><td>Gamepad input via keyboard/mouse, LED indicators</td></tr>
+          <tr><td><code>qrcode</code></td><td><span class="lvl good">Good</span></td><td>Firmware API (<code>set_text</code>/<code>get_size</code>/<code>get_module</code>) on top of the PyPI <code>qrcode</code> package</td></tr>
+          <tr><td><code>gpiod</code> / <code>gpiodevice</code></td><td><span class="lvl partial">Partial</span></td><td>libgpiod v2 subset for Inky Impression buttons (A/B/C/D = keys <code>a</code>-<code>d</code>, edge events) and LED; real ones are used under <code>--hardware</code></td></tr>
+          <tr><td><code>hitherdither</code></td><td><span class="lvl partial">Partial</span></td><td>Palette, Bayer / cluster-dot / error-diffusion dithering (Yliluoma approximated with Bayer)</td></tr>
+          <tr><td><code>font_*</code></td><td><span class="lvl stub">Fallback</span></td><td>Real packages via the <code>examples</code> extra, otherwise a host font</td></tr>
+          <tr><td><code>inky_helper</code></td><td><span class="lvl stub">Vendor</span></td><td>Loaded from <code>vendor/inky-frame/examples/inkylauncher/</code> on Inky Frame</td></tr>
+          <tr><td>Sensors</td><td><span class="lvl stub">Stubs</span></td><td>BME280, LTR559, LSM6DS3</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="mt">Known gaps</h3>
+    <ul class="gaps">
+      <li>I2C and SPI peripherals are stubs that return zeros; breakout boards are not simulated.</li>
+      <li>Memory tracking is approximate (CPython <code>tracemalloc</code>, scaled), not byte-accurate.</li>
+      <li>Hershey vector fonts (<code>set_font("sans")</code>, …) are accepted but drawn with <code>bitmap8</code>.</li>
+      <li>A few upstream examples need heavy host packages (<code>seaborn</code>, Linux-only <code>psutil</code> sensors) or parse live websites that change.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>MIT licensed · <a href="https://github.com/iksaif/pimoroni-emu">github.com/iksaif/pimoroni-emu</a></span>
+    <span>An unofficial community project, not affiliated with or endorsed by Pimoroni.</span>
+  </div>
+</footer>
+
+</body>
+</html>

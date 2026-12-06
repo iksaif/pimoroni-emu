@@ -15,6 +15,8 @@
 Desktop emulator for <a href="https://shop.pimoroni.com/">Pimoroni</a> devices. Run MicroPython and Raspberry Pi apps on your desktop with simulated displays, buttons, and touch input.
 </p>
 
+<p align="center"><a href="https://iksaif.github.io/pimoroni-emu/"><b>Website</b></a></p>
+
 > **Note:** This is an unofficial community project and is not affiliated with or endorsed by [Pimoroni](https://shop.pimoroni.com/).
 
 > **Note:** Apps run under **CPython** on your desktop, not MicroPython — the
@@ -166,14 +168,16 @@ fine — userspace just can't read BUSY.
 | **Tufty** | Tufty 2350 | TFT IPS | 320x240 | PicoGraphics | Working |
 | **Blinky** | Blinky 2350 | LED matrix | 39x26 | Badgeware | Working |
 | **Presto** | Presto | TFT IPS touch | 480x480 | PicoGraphics | Working |
-| **Badger** | Badger 2350 | E-ink mono | 296x128 | PicoGraphics | Working |
+| **Badger** | Badger 2350 | E-ink mono | 264x176 | Badgeware | Working |
 | **Inky Frame** | 7.3" | E-ink 6-color | 800x480 | PicoGraphics | Working |
 | | 5.8" | E-ink 7-color | 600x448 | PicoGraphics | Working |
 | | 4.0" | E-ink 7-color | 640x400 | PicoGraphics | Working |
 | **Inky Impression** | 7.3" | E-ink 6-color | 800x480 | inky (RPi) | Working |
 | | 5.7" | E-ink 7-color | 600x448 | inky (RPi) | Working |
 | | 4.0" | E-ink 7-color | 640x400 | inky (RPi) | Working |
-| | 13.3" | E-ink 6-color | 1200x1600 | inky (RPi) | Working |
+| | 13.3" | E-ink 6-color | 1600x1200 | inky (RPi) | Working |
+| | 7.3" / 4.0" Spectra | E-ink 6-color | 800x480 / 600x400 | inky (RPi) | Working |
+| **Inky pHAT / wHAT** | 2.13" / 4.2" | E-ink B/W + accent | 250x122 / 400x300 | inky (RPi) | Working |
 
 ### Mock modules
 
