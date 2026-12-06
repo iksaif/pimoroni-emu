@@ -53,19 +53,37 @@ Desktop emulator for <a href="https://shop.pimoroni.com/">Pimoroni</a> devices. 
 |:-:|
 | ![Presto](screenshots/presto.png) |
 
-## Install
+## Quick start
+
+There are two ways to install, depending on what you want to run.
+
+**Your own app.** The PyPI package is the emulator alone:
 
 ```bash
 pip install pimoroni-emulator
+pimoroni-emulator --device tufty main.py
 ```
 
-Or from source:
+It does not include Pimoroni's firmware trees (`vendor/`) or the demo
+apps (`apps/`). That covers PicoGraphics, Presto, Inky and most badgeware
+code, but not apps that load files from the device's firmware: the
+badgeware ROM fonts (`font.sins`, `rom_font.nope`, ...), `/system/assets`,
+or the upstream launcher apps. For those, use a clone.
+
+**Upstream apps, ROM fonts and the demos.** Clone the repository with its
+submodules and install it from there:
 
 ```bash
 git clone --recurse-submodules https://github.com/iksaif/pimoroni-emu
-cd pimoroni-emulator
-pip install -e ".[dev]"
+cd pimoroni-emu
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/pimoroni-emulator vendor/tufty2350/firmware/apps/tennis/__init__.py
 ```
+
+If you already cloned without `--recurse-submodules`, run
+`git submodule update --init`.
+
+The examples in [Usage](#usage) below use paths from the clone.
 
 Some upstream Inky examples import Pimoroni's `font-*` packages (e.g.
 `from font_fredoka_one import FredokaOne`). Install them with the
