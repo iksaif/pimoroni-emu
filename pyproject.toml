@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pimoroni-emulator"
-version = "0.7.0"
+version = "0.8.0"
 description = "Desktop emulator for Pimoroni devices (Tufty, Presto, Badger, Blinky, Inky)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -36,6 +36,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# The demo apps from this repository's apps/ (published separately).
+apps = [
+    "pimoroni-emulator-apps>=0.8.0",
+]
 dev = [
     "pytest>=9.0.0",
 ]

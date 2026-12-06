@@ -19,8 +19,17 @@ jobs:
       - name: Install build dependencies
         run: pip install build
 
-      - name: Build sdist and wheel
-        run: python -m build
+      # Two PyPI projects, released together with the same version:
+      # pimoroni-emulator (this directory) and pimoroni-emulator-apps (apps/).
+      - name: Build sdists and wheels
+        run: python -m build && python -m build apps -o dist
+
+      - name: Check versions match the tag
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ls dist
+          test -f "dist/pimoroni_emulator-$tag-py3-none-any.whl"
+          test -f "dist/pimoroni_emulator_apps-$tag-py3-none-any.whl"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7

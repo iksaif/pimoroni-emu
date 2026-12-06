@@ -41,7 +41,15 @@ Supported devices: tufty, blinky, presto, badger
     parser.add_argument(
         "app",
         nargs="?",
-        help="Path to MicroPython app to run",
+        help="Path to MicroPython app to run, or the name of a demo app "
+             "(see --list-apps)",
+    )
+
+    parser.add_argument(
+        "--list-apps",
+        action="store_true",
+        help="List the demo apps (from the pimoroni-emulator-apps package "
+             "or a git clone) and exit",
     )
 
     parser.add_argument(
@@ -225,6 +233,17 @@ def main():
         _print_device_table()
         return 0
 
+    if args.list_apps:
+        from emulator.apps import list_apps
+        names = list_apps()
+        if not names:
+            print("No demo apps found. Install them with:\n"
+                  "  pip install pimoroni-emulator-apps", file=sys.stderr)
+            return 1
+        for name in names:
+            print(name)
+        return 0
+
     # Require app path (--hardware-test runs without an app)
     if not args.app and not args.hardware_test:
         print("Error: App path is required", file=sys.stderr)
@@ -239,8 +258,17 @@ def main():
     if args.app:
         app_path = Path(args.app)
         if not app_path.exists():
-            print(f"Error: App not found: {app_path}", file=sys.stderr)
-            return 1
+            from emulator.apps import apps_root, resolve_app
+            demo = resolve_app(args.app)
+            if demo is None:
+                print(f"Error: App not found: {app_path}", file=sys.stderr)
+                if apps_root() is None:
+                    print("  To run a demo app by name: pip install pimoroni-emulator-apps",
+                          file=sys.stderr)
+                else:
+                    print("  See --list-apps for the demo apps.", file=sys.stderr)
+                return 1
+            app_path = demo
 
         if app_path.suffix.lower() != ".py":
             print(f"Error: App must be a Python file (.py), got: {app_path.suffix}",

@@ -32,7 +32,12 @@ python -m emulator --list-devices
   - `hardware/` - Button, touch, sensor simulation
   - `testing/` - Test harness (DeviceTest base class)
 - `vendor/` - **Read-only** git submodules of upstream Pimoroni SDKs
-- `apps/` - Demo/test applications
+- `apps/` - Demo/test applications. Also published as the separate PyPI package
+  `pimoroni-emulator-apps` (`apps/pyproject.toml`, hatchling, installed as
+  `pimoroni_emulator_apps`; apps that need ROM fonts are excluded there).
+  `emulator/apps.py` finds them (clone first, then the package) for
+  `--list-apps` and running a demo by name. Both packages share a version:
+  bump `pyproject.toml`, `apps/pyproject.toml` and `emulator/__init__.py` together.
 - `tests/` - Pytest test suites
 
 ## Two graphics stacks: PicoGraphics vs badgeware

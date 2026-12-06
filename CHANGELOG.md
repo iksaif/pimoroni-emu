@@ -5,6 +5,34 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may change behaviour).
 
+## [0.8.0] - 2026-12-06
+
+### Added
+- **`pimoroni-emulator-apps`**: the demo apps from `apps/` are a second
+  PyPI package, released with the same version (`pip install
+  pimoroni-emulator-apps`, or `pimoroni-emulator[apps]`). The emulator
+  stays small and does not include them.
+- `pimoroni-emulator --list-apps`, and demo apps run by name:
+  `pimoroni-emulator --device tufty tufty/hello_badge`. Works from the
+  installed package or from a clone.
+- Village de Noël, a French advent calendar app, for the Presto
+  (`apps/presto/village_noel.py`) and the Tufty 2350
+  (`apps/village_noel_tufty/`, clone only: it uses the ROM fonts).
+- Presto: PicoGraphics layers, composited like the Presto display driver;
+  accented Latin-1 text and the degree sign in bitmap fonts.
+- Website: <https://iksaif.github.io/pimoroni-emu/>.
+
+### Fixed
+- The sensor panel starts collapsed in the title bar instead of covering
+  the device screen; the frame counter no longer overlaps the window
+  buttons; the QwSTPad widget's d-pad no longer overlaps the "-" key.
+
+### Notes
+- Demo apps that use badgeware ROM fonts (`stock_ticker`,
+  `village_noel_tufty`, `wifi_health_tufty`) are not in the apps package:
+  the fonts come from Pimoroni's firmware submodules, so run those from a
+  clone.
+
 ## [0.7.0] - 2026-11-28
 
 The badge release: the 2350-family badges (Tufty, Badger, Blinky) now track
@@ -196,6 +224,7 @@ runs and renders like the device. Includes everything from the unpublished
 - First release: desktop emulator for Pimoroni devices (Tufty, Presto,
   Badger, Blinky, Inky) using mock MicroPython modules.
 
+[0.8.0]: https://github.com/iksaif/pimoroni-emu/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/iksaif/pimoroni-emu/compare/v0.5.1...v0.7.0
 [0.6.0]: https://github.com/iksaif/pimoroni-emu/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/iksaif/pimoroni-emu/compare/v0.5.0...v0.5.1

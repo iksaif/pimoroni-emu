@@ -160,7 +160,7 @@
         Pimoroni's Tufty, Badger, Blinky, Presto and Inky devices on your computer,
         with simulated screens, buttons, touch, sensors and WiFi. No flashing required.
       </p>
-      <p class="meta"><span>v0.7.0</span><span>alpha</span><span>Python 3.10+</span><span>MIT</span></p>
+      <p class="meta"><span>v0.8.0</span><span>alpha</span><span>Python 3.10+</span><span>MIT</span></p>
       <p class="notice">An unofficial community project. Not affiliated with, or endorsed by, Pimoroni.</p>
       <div class="install">
         <span class="prompt">$</span>
@@ -183,7 +183,7 @@
 <section id="start">
   <div class="wrap">
     <h2>Quick start</h2>
-    <p class="sub">The PyPI package is the emulator alone. Pimoroni's firmware trees are git submodules of the repository, so clone it if your app uses badgeware ROM fonts (<code>font.sins</code>, …) or <code>/system/assets</code>, or to run the upstream apps.</p>
+    <p class="sub">Two PyPI packages: <code>pimoroni-emulator</code> is the emulator, <code>pimoroni-emulator-apps</code> adds the demo apps. Pimoroni's firmware trees are git submodules of the repository, so clone it if your app uses badgeware ROM fonts (<code>font.sins</code>, …) or <code>/system/assets</code>, or to run the upstream apps.</p>
     <div class="steps">
       <div class="step">
         <div><h3>Install</h3>
@@ -194,6 +194,13 @@
         <div><h3>Run your app</h3>
         <p>Pick the device and point it at your code.</p></div>
 <pre>pimoroni-emulator --device tufty main.py</pre>
+      </div>
+      <div class="step">
+        <div><h3>Try the demos</h3>
+        <p>Optional. Demo apps install as a separate package and run by name.</p></div>
+<pre>pip install pimoroni-emulator-apps
+pimoroni-emulator --list-apps
+pimoroni-emulator --device presto presto/touch_demo</pre>
       </div>
       <div class="step">
         <div><h3>Run upstream apps</h3>
@@ -380,6 +387,7 @@ pimoroni-emulator vendor/tufty2350/firmware/apps/tennis/__init__.py</pre>
         <thead><tr><th>Option</th><th>What it does</th></tr></thead>
         <tbody>
           <tr><td class="mono nw">--device NAME</td><td>Device to emulate. Usually detected from the app's path; <code>--list-devices</code> shows them all.</td></tr>
+          <tr><td class="mono nw">--list-apps</td><td>List the demo apps, which run by name (<code>tufty/hello_badge</code>).</td></tr>
           <tr><td class="mono nw">--scale N</td><td>Enlarge the window by a whole number.</td></tr>
           <tr><td class="mono nw">--headless</td><td>Run without a window, for CI and scripts.</td></tr>
           <tr><td class="mono nw">--max-frames N</td><td>Stop after N frames.</td></tr>

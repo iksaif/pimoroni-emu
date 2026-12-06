@@ -55,23 +55,38 @@ Desktop emulator for <a href="https://shop.pimoroni.com/">Pimoroni</a> devices. 
 
 ## Quick start
 
-There are two ways to install, depending on what you want to run.
+Two PyPI packages, released together:
 
-**Your own app.** The PyPI package is the emulator alone:
+| Package | Contents |
+|---|---|
+| `pimoroni-emulator` | The emulator. |
+| `pimoroni-emulator-apps` | This repository's demo apps (`apps/`), run by name. |
+
+**Your own app:**
 
 ```bash
 pip install pimoroni-emulator
 pimoroni-emulator --device tufty main.py
 ```
 
-It does not include Pimoroni's firmware trees (`vendor/`) or the demo
-apps (`apps/`). That covers PicoGraphics, Presto, Inky and most badgeware
-code, but not apps that load files from the device's firmware: the
-badgeware ROM fonts (`font.sins`, `rom_font.nope`, ...), `/system/assets`,
-or the upstream launcher apps. For those, use a clone.
+**The demo apps:**
 
-**Upstream apps, ROM fonts and the demos.** Clone the repository with its
-submodules and install it from there:
+```bash
+pip install pimoroni-emulator-apps      # pulls in pimoroni-emulator
+pimoroni-emulator --list-apps
+pimoroni-emulator --device tufty tufty/hello_badge
+pimoroni-emulator --device presto presto/touch_demo
+```
+
+Neither package includes Pimoroni's firmware trees (`vendor/`). Most
+PicoGraphics, Presto, Inky and badgeware code doesn't need them, but these
+do: the badgeware ROM fonts (`font.sins`, `rom_font.nope`, ...),
+`/system/assets`, and Pimoroni's own launcher apps. The demos that use ROM
+fonts (`stock_ticker`, `village_noel_tufty`, `wifi_health_tufty`) are left
+out of `pimoroni-emulator-apps` for that reason.
+
+**Upstream apps, ROM fonts and every demo:** clone the repository with
+its submodules and install it from there:
 
 ```bash
 git clone --recurse-submodules https://github.com/iksaif/pimoroni-emu

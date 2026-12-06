@@ -122,7 +122,12 @@ def _translate_path(path: str) -> str:
             # apps the user hasn't created themselves.
             if _user_apps_root:
                 candidates.append(Path(_user_apps_root) / sub)
-            candidates.append(repo_root / "apps" / sub)
+            # This repository's demo apps: apps/ in a clone, or the
+            # pimoroni-emulator-apps package when installed from PyPI.
+            from emulator.apps import apps_root
+            demos = apps_root()
+            if demos is not None:
+                candidates.append(demos / sub)
             for v in vendor_roots:
                 candidates.append(v / "firmware" / "apps" / sub)
         elif suffix.startswith("system/assets/"):

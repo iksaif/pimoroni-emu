@@ -1,0 +1,50 @@
+# Demo apps for pimoroni-emulator, published separately so the emulator
+# package stays small. Build from this directory: python -m build apps/
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pimoroni-emulator-apps"
+version = "0.8.0"
+description = "Demo apps for pimoroni-emulator (Tufty, Presto, Badger, Blinky, Inky)"
+readme = "PACKAGE.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["pimoroni", "emulator", "micropython", "tufty", "presto", "badger", "blinky", "inky"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Emulators",
+    "Operating System :: OS Independent",
+]
+dependencies = ["pimoroni-emulator>=0.8.0"]
+
+[project.urls]
+Homepage = "https://iksaif.github.io/pimoroni-emu/"
+Repository = "https://github.com/iksaif/pimoroni-emu"
+Issues = "https://github.com/iksaif/pimoroni-emu/issues"
+
+[tool.hatch.build]
+exclude = [
+    "pyproject.toml",
+    "PACKAGE.md",
+    "dist/",
+    "**/__pycache__",
+    "**/secrets.py",
+    "**/*_state.json",
+    # These use badgeware ROM fonts (font.sins, font.vest...), which come
+    # from the vendor/ submodules: they only run from a git clone.
+    "stock_ticker/",
+    "village_noel_tufty/",
+    "wifi_health_tufty/",
+]
+
+# Installed as pimoroni_emulator_apps/<app>; data, not an importable library
+# (the emulator finds it with importlib and runs apps by name).
+[tool.hatch.build.targets.wheel]
+include = ["*"]
+
+[tool.hatch.build.targets.wheel.sources]
+"" = "pimoroni_emulator_apps"

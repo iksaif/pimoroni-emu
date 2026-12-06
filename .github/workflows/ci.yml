@@ -37,10 +37,16 @@ jobs:
         run: pip install build
 
       - name: Build sdist and wheel
-        run: python -m build
+        run: python -m build && python -m build apps -o dist
 
-      - name: Check package
-        run: pip install dist/*.whl && pimoroni-emulator --list-devices
+      - name: Check packages
+        working-directory: /tmp
+        run: |
+          pip install $GITHUB_WORKSPACE/dist/*.whl
+          pimoroni-emulator --list-devices
+          pimoroni-emulator --list-apps
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+            timeout 30 pimoroni-emulator --device tufty --headless --max-frames 3 tufty/hello_badge
 
   test:
     runs-on: ubuntu-latest
