@@ -11,8 +11,9 @@ from .dates import paris_offset, utc_to_paris
 def connect_wifi(show=None):
     """Se connecte au WiFi de secrets.py en faisant avancer la barre (0 → 0.4)."""
     try:
-        import network
         import secrets
+
+        import network
         WIFI_SSID = getattr(secrets, "WIFI_SSID", "")
         WIFI_PASSWORD = getattr(secrets, "WIFI_PASSWORD", "")
     except ImportError:

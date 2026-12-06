@@ -131,7 +131,8 @@ def update_env(y, m, d, hour, minute):
         MOUNT_CAP_DARK = glow((135, 145, 195), (208, 218, 238), (205, 125, 170), 0.6)
         MOUNT_LIT = glow((54, 63, 122), (140, 160, 205), (190, 120, 150), 0.5)
         MOUNT_FAR = glow((44, 52, 108), (120, 142, 192), (110, 70, 130), 0.35)
-        MOUNT_HAZE = color.rgb(*mix(mix(mix((44, 52, 108), (120, 142, 192), light), low, 0.45), (170, 100, 140), warm * 0.4))
+        haze = mix(mix((44, 52, 108), (120, 142, 192), light), low, 0.45)
+        MOUNT_HAZE = color.rgb(*mix(haze, (170, 100, 140), warm * 0.4))
         # neige dorée, ombres violettes
         SNOW = glow((214, 224, 250), (246, 249, 255), (255, 214, 195), 0.45)
         SNOW_SHADE = glow((165, 180, 225), (205, 218, 240), (185, 150, 205), 0.55)

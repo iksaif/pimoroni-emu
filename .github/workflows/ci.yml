@@ -47,6 +47,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Badgeware app tests need the upstream firmware trees (ROM fonts,
+          # assets) from the vendor/ submodules.
+          submodules: true
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7

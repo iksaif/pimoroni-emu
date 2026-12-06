@@ -318,7 +318,8 @@ def draw_aurora(t):
     # Un rideau de fins rayons qui ondule lentement
     for x in range(0, SCREEN_W, 3):
         y = 64 + math.sin(x * 0.025 - 1.0 + t * 0.15) * 9 + math.sin(x * 0.009 - 0.36 - t * 0.1) * 6
-        h = 6 + 10 * (0.5 + 0.5 * math.sin(x * 0.11 - 4.4 + t * 0.3)) * (0.5 + 0.5 * math.sin(x * 0.031 - 1.24 - t * 0.2))
+        h = 6 + 10 * (0.5 + 0.5 * math.sin(x * 0.11 - 4.4 + t * 0.3)) \
+            * (0.5 + 0.5 * math.sin(x * 0.031 - 1.24 - t * 0.2))
         if h < 5:
             continue
         rect(x, y - h * 0.6, 2, h * 0.35, AURORA_3)

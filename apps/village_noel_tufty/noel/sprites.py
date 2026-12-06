@@ -429,19 +429,22 @@ P_FOX = {"k": OUTLINE, "o": color.rgb(240, 125, 30), "d": color.rgb(190, 80, 20)
 P_RABBIT = {"k": OUTLINE, "b": color.rgb(175, 130, 95), "d": color.rgb(135, 95, 65), "l": color.rgb(215, 180, 145),
             "w": color.rgb(250, 248, 240), "p": color.rgb(245, 150, 175), "e": color.rgb(20, 15, 20)}
 P_OWL = {"k": OUTLINE, "b": color.rgb(140, 90, 55), "d": color.rgb(100, 62, 38), "l": color.rgb(205, 160, 110),
-         "w": color.rgb(250, 248, 235), "y": color.rgb(255, 200, 40), "e": color.rgb(20, 15, 20), "o": color.rgb(240, 130, 30)}
-P_CAT = {"k": color.rgb(10, 8, 16), "c": color.rgb(35, 32, 48), "y": color.rgb(255, 215, 60), "p": color.rgb(240, 150, 170)}
+         "w": color.rgb(250, 248, 235), "y": color.rgb(255, 200, 40), "e": color.rgb(20, 15, 20),
+         "o": color.rgb(240, 130, 30)}
+P_CAT = {"k": color.rgb(10, 8, 16), "c": color.rgb(35, 32, 48), "y": color.rgb(255, 215, 60),
+         "p": color.rgb(240, 150, 170)}
 P_SLED = {"k": OUTLINE, "r": color.rgb(215, 40, 50), "q": color.rgb(150, 25, 35), "l": color.rgb(255, 120, 120),
           "w": color.rgb(245, 248, 255), "u": color.rgb(165, 110, 70)}
 P_LOCO = {"k": OUTLINE, "b": color.rgb(45, 45, 60), "g": color.rgb(90, 90, 110), "r": color.rgb(210, 40, 50),
           "y": color.rgb(255, 200, 40), "w": WARM, "e": color.rgb(20, 15, 20), "c": color.rgb(200, 200, 215)}
 P_SLEIGH = {"k": OUTLINE, "r": color.rgb(215, 40, 50), "q": color.rgb(150, 25, 35), "y": color.rgb(255, 200, 40),
-            "w": color.rgb(250, 250, 255), "p": color.rgb(250, 190, 160), "n": color.rgb(130, 85, 50), "g": color.rgb(40, 160, 70),
-            "b": color.rgb(40, 90, 210), "e": color.rgb(20, 15, 20)}
+            "w": color.rgb(250, 250, 255), "p": color.rgb(250, 190, 160), "n": color.rgb(130, 85, 50),
+            "g": color.rgb(40, 160, 70), "b": color.rgb(40, 90, 210), "e": color.rgb(20, 15, 20)}
 P_DEER = {"k": OUTLINE, "n": color.rgb(140, 90, 55), "l": color.rgb(205, 160, 110), "t": color.rgb(190, 150, 100),
           "r": color.rgb(240, 30, 40), "e": color.rgb(20, 15, 20)}
-P_SNOWMAN = {"k": OUTLINE, "h": color.rgb(35, 32, 45), "g": color.rgb(80, 78, 95), "r": color.rgb(220, 40, 50), "q": color.rgb(150, 25, 35),
-             "o": color.rgb(245, 130, 30), "e": color.rgb(20, 15, 20), "p": color.rgb(255, 150, 160)}
+P_SNOWMAN = {"k": OUTLINE, "h": color.rgb(35, 32, 45), "g": color.rgb(80, 78, 95), "r": color.rgb(220, 40, 50),
+             "q": color.rgb(150, 25, 35), "o": color.rgb(245, 130, 30), "e": color.rgb(20, 15, 20),
+             "p": color.rgb(255, 150, 160)}
 P_TREE = {"k": OUTLINE, "g": TREE, "G": TREE_DARK, "l": TREE_LIGHT, "t": TRUNK, "T": color.rgb(75, 45, 25)}
 P_WHITE_TREE = {"k": OUTLINE, "g": SNOWY_TREE, "G": SNOWY_TREE_DARK, "l": WHITE, "t": TRUNK, "T": color.rgb(75, 45, 25)}
 P_HOUSE = {"k": OUTLINE, "r": color.rgb(185, 32, 42), "Q": color.rgb(130, 18, 28), "q": color.rgb(95, 10, 20),
