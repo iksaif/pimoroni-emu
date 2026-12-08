@@ -1,8 +1,22 @@
 name: Release to PyPI
 
+# Two PyPI projects, released together with the same version:
+# pimoroni-emulator (repository root) and pimoroni-emulator-apps (apps/).
+# Each is uploaded by its own job and GitHub environment, so each job's
+# trusted-publishing token is minted for exactly one PyPI project.
+
 on:
   release:
     types: [published]
+  # Re-publish an existing tag (e.g. after a half-finished upload).
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish, e.g. v0.8.1"
+        required: true
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
@@ -10,6 +24,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -19,17 +35,15 @@ jobs:
       - name: Install build dependencies
         run: pip install build
 
-      # Two PyPI projects, released together with the same version:
-      # pimoroni-emulator (this directory) and pimoroni-emulator-apps (apps/).
       - name: Build sdists and wheels
-        run: python -m build && python -m build apps -o dist
+        run: python -m build -o dist/core && python -m build apps -o dist/apps
 
       - name: Check versions match the tag
         run: |
-          tag="${GITHUB_REF_NAME#v}"
-          ls dist
-          test -f "dist/pimoroni_emulator-$tag-py3-none-any.whl"
-          test -f "dist/pimoroni_emulator_apps-$tag-py3-none-any.whl"
+          v="${TAG#v}"
+          ls -R dist
+          test -f "dist/core/pimoroni_emulator-$v-py3-none-any.whl"
+          test -f "dist/apps/pimoroni_emulator_apps-$v-py3-none-any.whl"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
@@ -51,8 +65,28 @@ jobs:
           name: dist
           path: dist/
 
-      - name: Publish to PyPI
+      - name: Publish pimoroni-emulator
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          # A release whose upload stopped half-way can be re-run.
+          packages-dir: dist/core/
+          skip-existing: true
+
+  publish-apps:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi-apps
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish pimoroni-emulator-apps
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/apps/
           skip-existing: true
