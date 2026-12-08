@@ -15,7 +15,7 @@ try:
 
     __version__ = version("pimoroni-emulator")
 except PackageNotFoundError:  # running from a source checkout
-    __version__ = "0.8.0"
+    __version__ = "0.8.1"
 
 # Global state accessible to mocks
 _emulator_state = {

@@ -5,6 +5,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may change behaviour).
 
+## [0.8.1] - 2026-12-08
+
+First release of `pimoroni-emulator-apps` on PyPI (its 0.8.0 upload was
+refused). `pimoroni-emulator` is unchanged from 0.8.0.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added
@@ -224,6 +229,7 @@ runs and renders like the device. Includes everything from the unpublished
 - First release: desktop emulator for Pimoroni devices (Tufty, Presto,
   Badger, Blinky, Inky) using mock MicroPython modules.
 
+[0.8.1]: https://github.com/iksaif/pimoroni-emu/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/iksaif/pimoroni-emu/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/iksaif/pimoroni-emu/compare/v0.5.1...v0.7.0
 [0.6.0]: https://github.com/iksaif/pimoroni-emu/compare/v0.5.1...v0.6.0

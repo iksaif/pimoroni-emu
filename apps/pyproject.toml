@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pimoroni-emulator-apps"
-version = "0.8.0"
+version = "0.8.1"
 description = "Demo apps for pimoroni-emulator (Tufty, Presto, Badger, Blinky, Inky)"
 readme = "PACKAGE.md"
 requires-python = ">=3.10"
