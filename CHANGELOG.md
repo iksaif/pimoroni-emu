@@ -5,7 +5,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may change behaviour).
 
-## [0.8.0] - 2026-12-06
+## [0.8.0] - 2026-12-07
 
 ### Added
 - **`pimoroni-emulator-apps`**: the demo apps from `apps/` are a second
