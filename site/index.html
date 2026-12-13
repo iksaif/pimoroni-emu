@@ -3,18 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pimoroni-emu: desktop emulator for Pimoroni devices</title>
-<meta name="description" content="Unofficial community emulator: run MicroPython and Raspberry Pi apps for Pimoroni Tufty, Badger, Blinky, Presto and Inky on your desktop.">
+<title>Pimoroni Emulator: run Tufty, Badger, Blinky, Presto and Inky apps on your desktop</title>
+<meta name="description" content="pimoroni-emu is an open-source desktop emulator for Pimoroni devices. Run and test MicroPython and Raspberry Pi apps for Tufty 2350, Badger 2350, Blinky 2350, Presto, Inky Frame and Inky Impression without the hardware. Unofficial community project.">
+<meta name="theme-color" content="#131318">
 <link rel="canonical" href="https://iksaif.github.io/pimoroni-emu/">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://iksaif.github.io/pimoroni-emu/">
-<meta property="og:title" content="pimoroni-emu">
+<meta property="og:site_name" content="pimoroni-emu">
+<meta property="og:title" content="pimoroni-emu: a desktop emulator for Pimoroni devices">
 <meta property="og:description" content="Unofficial desktop emulator for Pimoroni Tufty, Badger, Blinky, Presto and Inky devices.">
 <meta property="og:image" content="https://iksaif.github.io/pimoroni-emu/img/tufty_alpha_centauri.png">
 <meta property="og:image:width" content="740">
 <meta property="og:image:height" content="560">
+<meta property="og:image:alt" content="The Tufty 2350 emulator window running a game">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="pimoroni-emu: a desktop emulator for Pimoroni devices">
+<meta name="twitter:description" content="Run MicroPython and Raspberry Pi apps for Pimoroni Tufty, Badger, Blinky, Presto and Inky on your desktop.">
+<link rel="sitemap" type="application/xml" href="https://iksaif.github.io/pimoroni-emu/sitemap.xml">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "pimoroni-emu",
+  "alternateName": "pimoroni-emulator",
+  "description": "Open-source desktop emulator for Pimoroni devices: run MicroPython and Raspberry Pi apps for Tufty 2350, Badger 2350, Blinky 2350, Presto, Inky Frame and Inky Impression without the hardware.",
+  "url": "https://iksaif.github.io/pimoroni-emu/",
+  "image": "https://iksaif.github.io/pimoroni-emu/img/tufty_alpha_centauri.png",
+  "screenshot": "https://iksaif.github.io/pimoroni-emu/img/tufty_alpha_centauri.png",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "macOS, Linux, Windows",
+  "softwareVersion": "0.8.1",
+  "softwareRequirements": "Python 3.10 or newer",
+  "license": "https://opensource.org/licenses/MIT",
+  "downloadUrl": "https://pypi.org/project/pimoroni-emulator/",
+  "installUrl": "https://pypi.org/project/pimoroni-emulator/",
+  "codeRepository": "https://github.com/iksaif/pimoroni-emu",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
 <style>
   :root {
     --bg: #131318;
@@ -71,6 +99,7 @@
 
   section { padding: 64px 0; border-top: 1px solid var(--line); }
   section h2 { font: 700 26px var(--mono); margin: 0 0 8px; }
+  .em { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-weight: 400; margin-right: .45em; }
   section p.sub { color: var(--dim); margin: 0 0 32px; max-width: 46em; }
   h3 { font: 700 19px var(--mono); margin: 0 0 6px; }
 
@@ -154,7 +183,7 @@
 <header class="hero">
   <div class="wrap">
     <div>
-      <h1>Pimoroni devices, on your desktop.</h1>
+      <h1>Pimoroni devices, emulated on your desktop.</h1>
       <p class="lead">
         <strong>pimoroni-emu</strong> runs MicroPython and Raspberry Pi apps written for
         Pimoroni's Tufty, Badger, Blinky, Presto and Inky devices on your computer,
@@ -182,7 +211,7 @@
 <!-- ================================================================== -->
 <section id="start">
   <div class="wrap">
-    <h2>Quick start</h2>
+    <h2><span class="em" aria-hidden="true">🚀</span>Quick start</h2>
     <p class="sub">Two PyPI packages: <code>pimoroni-emulator</code> is the emulator, <code>pimoroni-emulator-apps</code> adds the demo apps. Pimoroni's firmware trees are git submodules of the repository, so clone it if your app uses badgeware ROM fonts (<code>font.sins</code>, …) or <code>/system/assets</code>, or to run the upstream apps.</p>
     <div class="steps">
       <div class="step">
@@ -216,7 +245,7 @@ pimoroni-emulator vendor/tufty2350/firmware/apps/tennis/__init__.py</pre>
 <!-- ================================================================== -->
 <section id="devices">
   <div class="wrap">
-    <h2>Devices</h2>
+    <h2><span class="em" aria-hidden="true">🎮</span>Devices</h2>
     <p class="sub">Each device gets a window with its real resolution and display technology, its buttons, and the hardware its apps talk to.</p>
 
     <article class="device" id="tufty">
@@ -322,12 +351,12 @@ pimoroni-emulator vendor/tufty2350/firmware/apps/tennis/__init__.py</pre>
 <!-- ================================================================== -->
 <section id="features">
   <div class="wrap">
-    <h2>Features</h2>
+    <h2><span class="em" aria-hidden="true">✨</span>Features</h2>
     <p class="sub">The emulator puts its own implementations of the device modules in <code>sys.modules</code>, so an app imports what it would import on the device.</p>
 
     <div class="feat">
       <div>
-        <h3>Sensor values you control</h3>
+        <h3><span class="em" aria-hidden="true">🎚️</span>Sensor values you control</h3>
         <p>The Sensors panel in the title bar opens to show what the app reads: battery voltage and charging state, and temperature, pressure, humidity, light and acceleration once the app creates a BME280, LTR559 or LSM6DS3 breakout. The app reads whatever value the sliders are set to.</p>
       </div>
       <div class="visual"><img class="shot px" src="img/sensors_panel.png" width="250" height="200" alt="The sensor panel with battery voltage and charging sliders"></div>
@@ -335,7 +364,7 @@ pimoroni-emulator vendor/tufty2350/firmware/apps/tennis/__init__.py</pre>
 
     <div class="feat">
       <div>
-        <h3>Terminal and CI output</h3>
+        <h3><span class="em" aria-hidden="true">🖥️</span>Terminal and CI output</h3>
         <p><code>--text-output</code> prints each frame as ASCII art, to a file or to stdout. With <code>--headless</code> the emulator needs no display, so it runs over SSH or in a CI job.</p>
 <pre>pimoroni-emulator --headless --max-frames 40 \
   --text-output - \
@@ -366,7 +395,7 @@ pimoroni-emulator vendor/tufty2350/firmware/apps/tennis/__init__.py</pre>
 
     <div class="feat">
       <div>
-        <h3>Tests with pytest</h3>
+        <h3><span class="em" aria-hidden="true">🧪</span>Tests with pytest</h3>
         <p>The <code>DeviceTest</code> base class runs an app headless, presses buttons, touches the screen and saves screenshots.</p>
       </div>
 <pre><span class="k">from</span> emulator.testing <span class="k">import</span> DeviceTest
@@ -408,7 +437,7 @@ pimoroni-emulator vendor/tufty2350/firmware/apps/tennis/__init__.py</pre>
 <!-- ================================================================== -->
 <section id="matrix">
   <div class="wrap">
-    <h2>Compatibility</h2>
+    <h2><span class="em" aria-hidden="true">📋</span>Compatibility</h2>
     <p class="sub">Current support, with links to Pimoroni's shop pages, documentation and firmware. Microcontroller boards get emulated WiFi through the host; Raspberry Pi HATs use the Pi's own network. Apps run under CPython, not MicroPython; most code behaves the same, but check the
       <a href="https://docs.micropython.org/en/latest/differences/index.html">known differences</a>.</p>
 

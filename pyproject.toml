@@ -57,7 +57,7 @@ examples = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/iksaif/pimoroni-emu"
+Homepage = "https://iksaif.github.io/pimoroni-emu/"
 Repository = "https://github.com/iksaif/pimoroni-emu"
 Issues = "https://github.com/iksaif/pimoroni-emu/issues"
 
