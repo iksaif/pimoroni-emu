@@ -23,7 +23,7 @@ Desktop emulator for <a href="https://shop.pimoroni.com/">Pimoroni</a> devices. 
 > emulator mocks the MicroPython-specific modules (`machine`, `picographics`,
 > etc.) but the interpreter underneath is regular Python. Most app code is
 > unaffected, but be aware of the [differences between MicroPython and
-> CPython](https://docs.micropython.org/en/latest/differences/index.html)
+> CPython](https://docs.micropython.org/en/latest/genrst/index.html)
 > (int overflow/bignum behaviour, some stdlib gaps, etc.) if something
 > behaves subtly differently on real hardware.
 
@@ -210,7 +210,7 @@ fine — userspace just can't read BUSY.
 | | 4.0" | E-ink 7-color | 640x400 | inky (RPi) | Working |
 | | 13.3" | E-ink 6-color | 1600x1200 | inky (RPi) | Working |
 | | 7.3" / 4.0" Spectra | E-ink 6-color | 800x480 / 600x400 | inky (RPi) | Working |
-| **Inky pHAT / wHAT** | 2.13" / 4.2" | E-ink B/W + accent | 250x122 / 400x300 | inky (RPi) | Working |
+| **Inky pHAT / wHAT** | 2.13" / 4.2" | E-ink, black and white + red or yellow | 250x122 / 400x300 | inky (RPi) | Working |
 
 ### Mock modules
 
